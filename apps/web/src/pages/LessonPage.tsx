@@ -1,4 +1,4 @@
-import { useState, useRef, type MouseEvent } from 'react';
+import { useEffect, useState, useRef, type MouseEvent } from 'react';
 import { useParams, Link, Navigate } from 'react-router-dom';
 import { lessonById, unitOfLesson, getNextLesson, getPrevLesson } from '../content/curriculum';
 import { vocabById } from '../content/vocab';
@@ -17,8 +17,7 @@ function isControlClick(target: EventTarget | null) {
   return target instanceof HTMLElement && Boolean(target.closest('button, a, input, select, textarea'));
 }
 
-function VocabRow({ v }: { v: VocabItem }) {
-  const speakRef = useRef<SpeakButtonHandle>(null);
+function VocabRow({ v }: { v: VocabItem }) {  const speakRef = useRef<SpeakButtonHandle>(null);
   return (
     <div
       className="card word-card"
@@ -47,6 +46,74 @@ function VocabRow({ v }: { v: VocabItem }) {
           </div>
         )}
         {v.note && <div className="muted" style={{ fontSize: 13, marginTop: 4 }}>※ {v.note}</div>}
+      </div>
+    </div>
+  );
+}
+
+/** 每段对话独立控制中文对照；顶部全局开关变化时重新跟随全局设置。 */
+function DialogueBlock({
+  dialogue,
+  showZh,
+  playing,
+  onPlay,
+}: {
+  dialogue: Dialogue;
+  showZh: boolean;
+  playing: boolean;
+  onPlay: () => void;
+}) {
+  const [override, setOverride] = useState<boolean | null>(null);
+  const zhVisible = override ?? showZh;
+
+  useEffect(() => { setOverride(null); }, [showZh]);
+
+  return (
+    <div
+      className="card mb16"
+      style={{ cursor: 'pointer' }}
+      onClick={(event: MouseEvent<HTMLDivElement>) => {
+        if (isControlClick(event.target)) return;
+        setOverride((value) => !(value ?? showZh));
+      }}
+    >
+      <div className="flex spread mb16">
+        <strong>{dialogue.title}</strong>
+        <button
+          className="btn btn-sm btn-teal"
+          onClick={onPlay}
+          aria-pressed={playing}
+        >
+          {playing ? (
+            <>
+              <span className="sound-wave" style={{ width: 16, height: 14 }} aria-hidden="true">
+                <i />
+                <i />
+                <i />
+              </span>
+              播放中
+            </>
+          ) : (
+            '▶ 整段朗读'
+          )}
+        </button>
+      </div>
+      <div style={{ display: 'grid', gap: 12 }}>
+        {dialogue.lines.map((line, i) => (
+          <div key={i} className="flex gap12" style={{ alignItems: 'flex-start' }}>
+            <span className={`badge-num ${i % 2 ? 'teal' : ''}`} style={{ minWidth: 30, height: 30, fontSize: 13 }}>
+              {line.speaker.slice(0, 1)}
+            </span>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div className="muted" style={{ fontSize: 12 }}>{line.speaker}</div>
+              <div className="flex gap8">
+                <span className="vi" style={{ fontWeight: 700, fontSize: 17 }}>{line.vi}</span>
+                <SpeakButton text={line.vi} size={28} />
+              </div>
+              {zhVisible && <div className="muted" style={{ fontSize: 14 }}>{line.zh}</div>}
+            </div>
+          </div>
+        ))}
       </div>
     </div>
   );
@@ -177,53 +244,13 @@ export default function LessonPage() {
             </button>
           </div>
           {lesson.dialogues.map((d) => (
-            <div
+            <DialogueBlock
               key={d.id}
-              className="card mb16"
-              style={{ cursor: 'pointer' }}
-              onClick={(event: MouseEvent<HTMLDivElement>) => {
-                if (!isControlClick(event.target)) setShowZh((value) => !value);
-              }}
-            >
-              <div className="flex spread mb16">
-                <strong>{d.title}</strong>
-                <button
-                  className="btn btn-sm btn-teal"
-                  onClick={() => handlePlayDialogue(d)}
-                  aria-pressed={playingDlg === d.id}
-                >
-                  {playingDlg === d.id ? (
-                    <>
-                      <span className="sound-wave" style={{ width: 16, height: 14 }} aria-hidden="true">
-                        <i />
-                        <i />
-                        <i />
-                      </span>
-                      播放中
-                    </>
-                  ) : (
-                    '▶ 整段朗读'
-                  )}
-                </button>
-              </div>
-              <div style={{ display: 'grid', gap: 12 }}>
-                {d.lines.map((line, i) => (
-                  <div key={i} className="flex gap12" style={{ alignItems: 'flex-start' }}>
-                    <span className={`badge-num ${i % 2 ? 'teal' : ''}`} style={{ minWidth: 30, height: 30, fontSize: 13 }}>
-                      {line.speaker.slice(0, 1)}
-                    </span>
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                      <div className="muted" style={{ fontSize: 12 }}>{line.speaker}</div>
-                      <div className="flex gap8">
-                        <span className="vi" style={{ fontWeight: 700, fontSize: 17 }}>{line.vi}</span>
-                        <SpeakButton text={line.vi} size={28} />
-                      </div>
-                      {showZh && <div className="muted" style={{ fontSize: 14 }}>{line.zh}</div>}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
+              dialogue={d}
+              showZh={showZh}
+              playing={playingDlg === d.id}
+              onPlay={() => handlePlayDialogue(d)}
+            />
           ))}
         </section>
       )}

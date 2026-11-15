@@ -5,8 +5,36 @@ import { exercisesOfLesson } from '../content/sentences';
 import { type Exercise } from '../content/types';
 import { useProgress } from '../components/ProgressContext';
 import { checkFill } from '../lib/quiz';
+import { speak, stopSpeaking } from '../lib/speech';
 import SpeakButton from '../components/SpeakButton';
 import SentencePractice from '../components/SentencePractice';
+
+/** 听音题需要明确的播放按钮：图标按钮不够显眼，这里带文字并支持停止。 */
+function AudioButton({ text }: { text: string }) {
+  const [playing, setPlaying] = useState(false);
+
+  const toggle = async () => {
+    if (playing) {
+      stopSpeaking();
+      setPlaying(false);
+      return;
+    }
+    setPlaying(true);
+    await speak(text, 0.78);
+    setPlaying(false);
+  };
+
+  return (
+    <button
+      type="button"
+      className="btn btn-sm btn-primary"
+      aria-pressed={playing}
+      onClick={() => { void toggle(); }}
+    >
+      {playing ? '■ 停止' : '▶ 播放'}
+    </button>
+  );
+}
 
 function ChoiceExercise({ ex, onResult }: { ex: Extract<Exercise, { type: 'choice' }>; onResult: (ok: boolean) => void }) {
   const [picked, setPicked] = useState<number | null>(null);
@@ -69,12 +97,13 @@ function FillExercise({ ex, onResult }: { ex: Extract<Exercise, { type: 'fill' }
           disabled={submitted}
           onChange={(e) => setValue(e.target.value)}
           onKeyDown={(e) => { if (e.key === 'Enter' && value.trim() && !submitted) { setSubmitted(true); onResult(checkFill(value, ex.answer, ex.accept)); } }}
-          placeholder="输入答案…"
+          placeholder={ex.audioText ? '输入你听到的越南语…' : '输入答案…'}
           style={{ padding: '10px 14px', border: 'var(--bd-thin)', borderRadius: 10, minWidth: 220, background: 'var(--card)' }}
         />
         {ex.hint && !submitted && (
           <button className="btn btn-sm" onClick={() => setHintShown(true)}>提示</button>
         )}
+        {ex.audioText && <AudioButton text={ex.audioText} />}
       </div>
       {hintShown && ex.hint && <p className="muted mb8" style={{ fontSize: 13 }}>提示：{ex.hint}</p>}
       {!submitted ? (

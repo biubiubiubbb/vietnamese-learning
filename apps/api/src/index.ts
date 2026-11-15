@@ -7,6 +7,7 @@ import multer from 'multer';
 import { db, jsonParse, now, DATA_DIR_PATH } from './db';
 import { ensureAdminUser, login, me, destroySession, requireAdmin } from './auth';
 import { accountRouter, adminCustomersRouter } from './accounts';
+import { translateRouter } from './translate';
 import { seedIfEmpty } from './seed';
 import {
   getContent,
@@ -121,6 +122,8 @@ app.use('/api/account', accountRouter);
 app.get('/api/content', (_req: Request, res: Response) => {
   res.json(getContent());
 });
+
+app.use('/api/translate', translateRouter);
 
 app.get('/api/config', (_req: Request, res: Response) => {
   res.json(getConfig());

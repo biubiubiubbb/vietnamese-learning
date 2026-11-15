@@ -5,6 +5,7 @@ import { dueCards } from '../lib/progress';
 import { VOCAB_IDS } from '../content/vocab';
 import GhibliBackground from './GhibliBackground';
 import VoiceToggle from './VoiceToggle';
+import TranslateWidget from './TranslateWidget';
 
 const TABS = [
   { to: '/', label: '首页', end: true },
@@ -100,6 +101,7 @@ export default function Layout() {
           越语学堂 · 面向中文母语者的越南语学习 · 发音以河内音为准
         </div>
       </footer>
+      <TranslateWidget />
     </>
   );
 }
