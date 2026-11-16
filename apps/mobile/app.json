@@ -1,0 +1,21 @@
+{
+  "expo": {
+    "name": "越语学堂",
+    "slug": "viet-study-mobile",
+    "scheme": "vietstudy",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "plugins": ["expo-router"],
+    "experiments": {
+      "typedRoutes": true
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.vietstudy.app"
+    },
+    "android": {
+      "package": "com.vietstudy.app"
+    }
+  }
+}

@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>越南语学习 App · 产品需求文档</title>
+  <style>
+    :root{--paper:#FBF3E4;--surface:#FFFDF6;--ink:#2E1F12;--muted:#8A7A66;--orange:#E8622C;--orange-deep:#C94F1F;--peach:#F6CBB2;--teal:#1AA6A0;--teal-pale:#D6EEEC;--yellow:#F5D44F;--yellow-pale:#FBE9A8;--green:#2F8F5B;--green-pale:#DFF0E4;--red:#C0392B;--red-pale:#FADFDB;--line:#E8D8C2;--shadow:6px 6px 0 var(--ink)}
+    *{box-sizing:border-box} html{scroll-behavior:smooth} body{margin:0;background:linear-gradient(150deg,#FBF3E4,#F5E9D4);color:var(--ink);font:16px/1.7 "Noto Sans SC","Microsoft YaHei",sans-serif}.page{max-width:1220px;margin:auto;padding:28px 22px 70px}header{padding:34px;border:3px solid var(--ink);border-radius:24px;background:var(--surface);box-shadow:var(--shadow)}h1,h2,h3{margin:0;line-height:1.28}h1{margin-top:14px;font-size:clamp(31px,5vw,52px)}h2{font-size:27px;margin:0 0 14px}h3{font-size:19px;margin:23px 0 8px}p{margin:8px 0}.eyebrow,.pill{display:inline-block;border:2px solid var(--ink);border-radius:999px;padding:3px 11px;background:var(--yellow);font-size:12px;font-weight:800}.lede{max-width:830px;font-size:18px;color:#4c3827}.notice{margin-top:18px;padding:12px 15px;border-left:6px solid var(--orange);border-radius:9px;background:#FFF0E7}.toc{display:flex;gap:8px;overflow:auto;padding:27px 2px 7px}.toc a{flex:0 0 auto;border:2px solid var(--ink);border-radius:999px;padding:7px 12px;background:var(--surface);color:var(--ink);text-decoration:none;font-size:14px;font-weight:800}main{display:grid;grid-template-columns:minmax(0,1fr) 275px;gap:28px;margin-top:28px}section{margin:0 0 25px;padding:27px;border:2px solid var(--line);border-radius:22px;background:rgba(255,253,246,.94)}aside{position:sticky;top:18px;align-self:start;padding:19px;border:2px solid var(--ink);border-radius:18px;background:var(--surface);box-shadow:4px 4px 0 var(--ink)}aside h2{font-size:18px}aside ol{margin:0;padding-left:21px;font-size:14px}aside li{margin:8px 0}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.card{padding:16px;border:2px solid var(--line);border-radius:16px;background:var(--surface)}.card strong{display:block;margin-bottom:4px}.fact{border-color:var(--green);background:var(--green-pale)}.decision{border-color:#d69a23;background:#fff7d8}.tbd{border-color:var(--red);background:var(--red-pale)}.small{font-size:13px;color:var(--muted)}.id{color:var(--orange-deep);font-weight:900;white-space:nowrap}ul{padding-left:21px}table{width:100%;border-collapse:collapse;font-size:14px}th,td{padding:11px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}th{background:#F8D9C4;font-weight:800}.table-wrap{overflow:auto}.flow{display:flex;align-items:stretch;gap:8px;overflow:auto;margin:15px 0 4px}.step{min-width:144px;padding:13px;border:2px solid var(--ink);border-radius:13px;background:var(--surface);font-weight:800}.arrow{align-self:center;color:var(--orange);font-size:22px;font-weight:900}.demo{overflow:hidden;border:3px solid var(--ink);border-radius:22px;background:#F5E9D4;box-shadow:var(--shadow)}.demo-nav{display:flex;gap:7px;overflow:auto;padding:12px;border-bottom:2px solid var(--ink);background:var(--surface)}.demo-tab{flex:0 0 auto;cursor:pointer;border:2px solid var(--ink);border-radius:10px;padding:7px 10px;background:var(--surface);color:var(--ink);font:inherit;font-weight:800}.demo-tab[aria-selected="true"]{background:var(--yellow)}.screen{display:none;padding:22px;min-height:490px}.screen.active{display:block}.phone{max-width:390px;margin:auto;overflow:hidden;border:3px solid var(--ink);border-radius:28px;background:var(--paper);box-shadow:4px 4px 0 var(--ink)}.phone-main{min-height:405px;padding:17px}.phone-top{display:flex;align-items:center;justify-content:space-between;font-size:13px;color:var(--muted)}.phone h3{margin-top:12px}.phone-card{margin-top:15px;padding:15px;border:2px solid var(--ink);border-radius:16px;background:var(--surface)}.meter{height:12px;overflow:hidden;border:2px solid var(--ink);border-radius:999px;background:var(--surface)}.meter span{display:block;width:47%;height:100%;background:repeating-linear-gradient(135deg,var(--orange) 0 6px,#f57a4a 6px 12px)}.primary{width:100%;margin-top:14px;padding:11px;border:3px solid var(--ink);border-radius:12px;cursor:pointer;background:var(--orange);color:white;box-shadow:3px 3px 0 var(--ink);font:inherit;font-weight:900}.primary:active{transform:translate(3px,3px);box-shadow:none}.sound{display:inline-flex;align-items:center;justify-content:center;width:42px;height:42px;border:2px solid var(--ink);border-radius:50%;background:var(--teal);color:#fff;font-weight:900}.option{width:100%;margin-top:9px;padding:11px;border:2px solid var(--ink);border-radius:11px;background:var(--surface);color:var(--ink);text-align:left;font:inherit}.option.selected{background:var(--peach)}.option.correct{border-color:var(--green);background:var(--green-pale)}.option.wrong{border-color:var(--red);background:var(--red-pale)}.bottom{display:flex;border-top:2px solid var(--ink);background:var(--surface)}.bottom button{flex:1;padding:9px 3px;border:0;background:transparent;color:var(--muted);font:12px "Noto Sans SC",sans-serif}.bottom button.active{color:var(--orange-deep);font-weight:900}.result{padding:12px;border:2px solid var(--green);border-radius:12px;background:var(--green-pale)}.muted{color:var(--muted)}footer{font-size:13px;color:var(--muted)}@media(max-width:900px){main{grid-template-columns:1fr}aside{position:static}}@media(max-width:620px){.page{padding:16px 13px 44px}header,section{padding:20px}.grid{grid-template-columns:1fr}th,td{min-width:145px}}
+  </style>
+</head>
+<body>
+<div class="page">
+  <header>
+    <span class="eyebrow">常规 PRD · 新建独立项目 · v0.3</span>
+    <h1>越南语学习 App</h1>
+    <p class="lede">为中文学习者提供课程、发音、词汇、练习、间隔复习与学习进度的一体化移动端学习体验。新 App 必须覆盖当前 Web 学习端已向普通用户提供的全部功能，并将学习记录绑定至已登录账户。</p>
+    <div class="notice"><strong>项目边界：</strong>这是一个新的独立 App 项目。本文仅用于定义产品和交互，不修改、不迁移、不覆盖当前仓库的 Web、后台或接口代码。后续实现须新建独立目录与独立代码工程。</div>
+  </header>
+  <nav class="toc" aria-label="文档目录"><a href="#contract">产品约定</a><a href="#coverage">功能覆盖</a><a href="#flow">核心流程</a><a href="#requirements">功能需求</a><a href="#rules">统一规则</a><a href="#questions">已确认决策</a></nav>
+  <main>
+    <article>
+      <section id="contract">
+        <h2>1. 产品约定</h2>
+        <div class="grid">
+          <div class="card fact"><strong>已确认：独立 App</strong><span>创建新的移动端 App 项目，不改动当前 Web 项目。</span></div>
+          <div class="card fact"><strong>已确认：功能全覆盖</strong><span>当前 Web 学习端的课程、发音、词汇、练习、复习、进度与账户能力，均属于 App 首版范围。</span></div>
+          <div class="card fact"><strong>已确认：必须登录</strong><span>用户先登录或注册，才能进入任何学习功能。学习数据按账户隔离并在登录后加载。</span></div>
+          <div class="card fact"><strong>已确认：iOS、Android、全程在线</strong><span>首版同时支持 iOS 与 Android。内容、音频、进度和成绩均需联网读取或保存；无网络时只显示网络异常与重试，不提供离线学习。</span></div>
+          <div class="card decision"><strong>产品判断</strong><span>移动端使用底部主导航和“更多”入口组织全量功能；功能不删减，但信息架构可为手机屏幕重新设计。</span></div>
+        </div>
+        <h3>目标用户与完成条件</h3>
+        <p>目标用户是学习越南语的中文使用者。用户登录后可从首页继续课程或开始复习，学习词汇、句子、语法与对话，完成课文练习、综合练习或复习，并在进度页查看仅属于该账户的学习记录。成功保存后，用户在另一台设备登录同一账户时应看到同一学习进度。</p>
+        <h3>视觉与语言</h3>
+        <p>产品名称使用“越语学堂”。沿用现有学习端的暖纸、手账与闯关氛围：暖纸底色、深墨棕描边、橙色主行动、青绿色音频控制、黄色当前焦点、绿色/红色答题反馈。越南语采用清晰、宽松行高的专用字体，中文说明保持可连续阅读。App 图标、启动页和插画需为新 App 独立制作，不直接复用现有 Web 品牌资产。</p>
+      </section>
+
+      <section id="coverage">
+        <h2>2. Web 功能覆盖基线</h2>
+        <p>下表是 App 首版必须覆盖的当前 Web 普通用户功能。后台管理能力不属于本 App 用户端范围。</p>
+        <div class="table-wrap"><table><thead><tr><th>现有 Web 能力</th><th>App 对应入口</th><th>首版范围</th></tr></thead><tbody>
+          <tr><td>注册、登录、登出、登录后回跳</td><td>启动认证页、我的</td><td>完整覆盖；取消游客模式，所有学习页均受登录保护。</td></tr>
+          <tr><td>首页、课程地图、单元与课次列表</td><td>首页、学习</td><td>完整覆盖；课程地图在手机上可转为纵向学习路径，不能隐藏单元或课次信息。</td></tr>
+          <tr><td>课次中的词汇、句子、语法、对话与播放</td><td>学习 → 课次详情</td><td>完整覆盖；保留词汇展开、句型/范围筛选、逐句和整段播放。</td></tr>
+          <tr><td>课次练习与完成课程</td><td>课次详情 → 课文练习</td><td>完整覆盖；题目、提交、正误、解析、成绩与完成规则保持一致。</td></tr>
+          <tr><td>发音课程、音色切换、跟读录音回放</td><td>更多 → 发音</td><td>完整覆盖；包含六声调、字母、易混音、最小对立体、标调规则和麦克风异常状态。</td></tr>
+          <tr><td>词汇搜索、标签组合筛选、词卡播放</td><td>更多 → 词汇</td><td>完整覆盖。</td></tr>
+          <tr><td>综合练习五种模式</td><td>练习</td><td>完整覆盖：听词选义、听句选中文、五句听写、补声调、中译越。</td></tr>
+          <tr><td>词/句翻卡复习、记住/忘了</td><td>复习</td><td>完整覆盖；词汇与句子使用同一五盒 Leitner 规则。</td></tr>
+          <tr><td>按单元查看进度、重置进度</td><td>我的 → 学习进度</td><td>完整覆盖；重置为不可恢复操作，必须二次确认。</td></tr>
+        </tbody></table></div>
+      </section>
+
+      <section id="flow">
+        <h2>3. 登录后的核心学习流程</h2>
+        <div class="flow"><div class="step">注册或登录<br><span class="small">恢复账户数据</span></div><div class="arrow">→</div><div class="step">首页<br><span class="small">继续课程 / 今日复习</span></div><div class="arrow">→</div><div class="step">课程学习<br><span class="small">词汇、句子、语法、对话</span></div><div class="arrow">→</div><div class="step">课文练习<br><span class="small">提交并查看解析</span></div><div class="arrow">→</div><div class="step">完成与进度<br><span class="small">更新课次、分数、复习卡</span></div></div>
+        <h3>移动端信息架构</h3>
+        <p>底部主导航为“首页、学习、练习、复习、我的”。“学习”包含课程地图、单元和课次；“我的”包含学习进度、账户与登出；“更多”或“我的”内提供发音与词汇入口。入口位置可调整，但所有覆盖清单中的能力必须可从 App 内抵达。</p>
+        <h3>账户相关对象与状态</h3>
+        <div class="table-wrap"><table><thead><tr><th>对象</th><th>必要内容</th><th>状态与可见结果</th></tr></thead><tbody>
+          <tr><td>账户</td><td>用户名、账户状态、创建/最近登录/最近学习时间</td><td>正常 / 已禁用 / 会话过期。已禁用或会话过期时清除登录态，回到登录页并说明原因。</td></tr>
+          <tr><td>课程与课次</td><td>单元、课次顺序、学习内容、课文练习</td><td>未开始 / 已完成；允许重复进入和重复练习，已完成不重复计入完成数。</td></tr>
+          <tr><td>学习成绩</td><td>课次、正确数、总题数、提交时间</td><td>仅保存课文练习成绩；重复练习按当前 Web 规则更新该课次记录。</td></tr>
+          <tr><td>复习卡</td><td>类型（词/句）、内容标识、盒子、下次复习时间</td><td>未复习 / 到期 / 已排期；词和句分别记录，但采用同一间隔算法。</td></tr>
+        </tbody></table></div>
+      </section>
+
+      <section id="requirements">
+        <h2>4. 功能需求</h2>
+        <h3><span class="id">FR-01</span> 认证与账户会话</h3>
+        <div class="table-wrap"><table><thead><tr><th>项目</th><th>要求</th></tr></thead><tbody>
+          <tr><td>入口</td><td>首次启动、会话过期、账户被禁用、用户主动登出后进入认证页。访问任何学习功能但未登录时，记录原目标并引导登录。</td></tr>
+          <tr><td>注册</td><td>用户输入用户名、密码、确认密码。用户名限 4–20 位字母、数字或下划线；密码限 8–64 位，且同时含字母和数字；确认密码必须一致。逐项显示校验错误。</td></tr>
+          <tr><td>登录与回跳</td><td>登录成功后加载该账户的学习数据，并返回原先想访问的功能；没有原目标时进入首页。失败时保留非敏感输入并显示可理解原因。</td></tr>
+          <tr><td>登出与失效</td><td>用户可从“我的”主动登出。会话过期或账户被禁用时，清除本地登录态与受保护页面数据，提示后进入登录页；不能继续显示或操作旧账户进度。</td></tr>
+          <tr><td>数据边界</td><td>任何课程完成、成绩、复习卡和进度只读写当前登录账户。切换账户后必须重新加载，禁止沿用前一账户的内存数据。</td></tr>
+        </tbody></table></div>
+
+        <h3><span class="id">FR-02</span> 首页、课程地图与单元课次</h3>
+        <div class="table-wrap"><table><thead><tr><th>项目</th><th>要求</th></tr></thead><tbody>
+          <tr><td>首页</td><td>展示当前账户的已完成课数、当前/推荐单元、待复习词和句数量，以及进入继续学习、课程、综合练习和复习的入口。</td></tr>
+          <tr><td>课程地图</td><td>按课程顺序展示单元与课次。桌面地图可在移动端变为纵向路径或列表；完成、当前、未开始状态都需以文字与图标表达，不能只依靠插画或颜色。</td></tr>
+          <tr><td>单元详情</td><td>展示单元标题、说明、课次列表、每课学习主题与完成状态。用户可自由进入可见课次；若保留解锁规则，其条件须在课次旁明确显示。</td></tr>
+          <tr><td>失败与空状态</td><td>课程内容加载失败时显示重试，不把失败误显示成空课程。没有课程、单元或课次时，说明当前没有可学习内容。</td></tr>
+        </tbody></table></div>
+
+        <h3><span class="id">FR-03</span> 课次学习内容与音频</h3>
+        <p>课次页必须提供完整的词汇、句子、语法、对话和课文练习入口。用户可按模块学习，不应被强制只能线性阅读。</p>
+        <div class="table-wrap"><table><thead><tr><th>模块</th><th>可见内容与交互</th><th>状态与规则</th></tr></thead><tbody>
+          <tr><td>词汇</td><td>显示越南语词、中文释义、词性/标签、例句与播放。用户可展开卡片查看详情。</td><td>越南语词形为最高视觉层级；播放中有视觉反馈。</td></tr>
+          <tr><td>句子</td><td>提供越中对照、句型或范围筛选、词块拆解和播放。</td><td>筛选无结果时显示空状态；切换筛选不丢失用户所在课次。</td></tr>
+          <tr><td>语法</td><td>展示语法说明、例句及例句播放。</td><td>说明与例句必须保留文字替代，音频不是唯一信息来源。</td></tr>
+          <tr><td>对话</td><td>显示说话人回合、逐句播放和整段播放。</td><td>两个说话人用不同的视觉标记区分，但不暗示性别。</td></tr>
+          <tr><td>音频</td><td>全局可切换男声/女声音色偏好。优先播放预生成音频；不可用时可回退设备越南语系统语音。</td><td>播放中、加载、失败和无可用音频必须有文字反馈；音色偏好可在本机保存。发音基准为河内音。</td></tr>
+        </tbody></table></div>
+
+        <h3><span class="id">FR-04</span> 课文练习、成绩与课次完成</h3>
+        <div class="table-wrap"><table><thead><tr><th>项目</th><th>要求</th></tr></thead><tbody>
+          <tr><td>题型</td><td>覆盖课文选择题和填空题，并保留句子挖空、排序、中译越等课次内句子练习能力。</td></tr>
+          <tr><td>作答</td><td>用户在提交前可修改答案。提交后锁定本题本次答案，并展示用户答案、正确答案、对错与解析。正确/错误不得只用颜色表达。</td></tr>
+          <tr><td>答案判定</td><td>忽略大小写、首尾标点和多余空格。填空题可接受内容配置的备选答案。字母正确但缺少或错误声调时，明确提示“字母对了，声调没写对”。</td></tr>
+          <tr><td>保存</td><td>提交后保存课文练习的正确数和总题数。用户可重复练习；已完成课次不重复增加完成数。</td></tr>
+          <tr><td>完成规则</td><td>只有当课文练习的全部题目均已作答时，才允许用户手动标记课次完成。句子练习不计入课次完成。没有可用课文题目时，阻止完成并说明原因。</td></tr>
+        </tbody></table></div>
+
+        <h3><span class="id">FR-05</span> 发音学习与跟读</h3>
+        <div class="table-wrap"><table><thead><tr><th>项目</th><th>要求</th></tr></thead><tbody>
+          <tr><td>发音内容</td><td>提供六声调、字母、易混音、最小对立体和标调规则的学习内容、例子和播放入口。</td></tr>
+          <tr><td>跟读</td><td>用户可录制自己的跟读并在当前页面回放。开始录音前请求麦克风权限；拒绝、不可用或录音失败时显示原因和重试入口。</td></tr>
+          <tr><td>隐私边界</td><td>跟读录音只在当前页面内存中使用，刷新页面即丢失，不上传、不写入学习档案，也不生成自动评分。</td></tr>
+        </tbody></table></div>
+
+        <h3><span class="id">FR-06</span> 词汇库</h3>
+        <div class="table-wrap"><table><thead><tr><th>项目</th><th>要求</th></tr></thead><tbody>
+          <tr><td>浏览</td><td>展示所有可用词汇卡，包括越南语、释义、标签和播放入口。</td></tr>
+          <tr><td>查找与筛选</td><td>支持关键字搜索和标签组合筛选。多个标签使用交集；无匹配结果时显示明确空状态与清除筛选操作。</td></tr>
+          <tr><td>播放</td><td>使用 FR-03 的统一音频规则。播放失败不影响用户浏览、筛选或打开词卡详情。</td></tr>
+        </tbody></table></div>
+
+        <h3><span class="id">FR-07</span> 综合练习</h3>
+        <div class="table-wrap"><table><thead><tr><th>练习模式</th><th>产品行为</th></tr></thead><tbody>
+          <tr><td>听词选义</td><td>播放词汇音频，用户从选项中选择中文释义。</td></tr>
+          <tr><td>听句选中文</td><td>播放句子音频，用户从选项中选择对应中文意思。</td></tr>
+          <tr><td>听写 5 句</td><td>提供五个句子的音频听写，逐题输入后提交。</td></tr>
+          <tr><td>补声调</td><td>展示未标声调的越南语文本，用户补全声调并得到独立的声调错误提示。</td></tr>
+          <tr><td>中译越</td><td>展示中文提示，用户输入越南语答案。</td></tr>
+          <tr><td>共同规则</td><td>所有模式在提交前可修改；提交后显示正误、正确答案与解释，保存或展示本轮得分。音频不可用时按 FR-03 提示并提供文字题面，不把播放失败记为答错。</td></tr>
+        </tbody></table></div>
+
+        <h3><span class="id">FR-08</span> 间隔复习</h3>
+        <div class="table-wrap"><table><thead><tr><th>项目</th><th>要求</th></tr></thead><tbody>
+          <tr><td>队列</td><td>同时包含词汇卡和句子卡。优先安排到期卡，其次安排从未复习卡。每次进入复习时冻结本轮牌堆，单轮最多 20 张。</td></tr>
+          <tr><td>翻卡与评分</td><td>用户查看正反面后选择“忘了”或“记住”。词卡和句卡均支持播放；空队列显示“当前没有待复习内容”。</td></tr>
+          <tr><td>Leitner 规则</td><td>共五盒。忘了：回到第 1 盒，下一次为当天；记住：升一盒，最高第 5 盒。第 1–5 盒的间隔分别为 1、2、4、7、15 天；未复习内容作为新卡进入队列。</td></tr>
+          <tr><td>保存</td><td>每次评分后更新当前账户对应词或句的盒子和下次复习时间。提交失败时明确提示，不能把未保存的评分当作成功。</td></tr>
+        </tbody></table></div>
+
+        <h3><span class="id">FR-09</span> 学习进度与重置</h3>
+        <div class="table-wrap"><table><thead><tr><th>项目</th><th>要求</th></tr></thead><tbody>
+          <tr><td>进度页</td><td>按单元展示当前账户的完成课次、课文练习成绩与词/句复习状态。不得展示其他账户信息。</td></tr>
+          <tr><td>刷新与失败</td><td>进入和下拉刷新时重新读取账户进度。失败时保留最后一次已确认数据并显示刷新失败，不用空数据替换已知记录。</td></tr>
+          <tr><td>重置</td><td>用户可发起重置全部学习进度。操作前必须清楚说明会删除完成课次、成绩和复习状态，要求用户二次确认；确认后不可恢复，返回更新后的空进度。</td></tr>
+        </tbody></table></div>
+
+        <h3>交互示例：登录后的主要入口</h3>
+        <p class="small">用于审阅手机端信息架构和答题反馈。示例不代表最终课程文案或视觉资产。</p>
+        <div class="demo">
+          <div class="demo-nav" role="tablist" aria-label="移动端示例页面"><button class="demo-tab" role="tab" aria-selected="true" data-screen="home">首页</button><button class="demo-tab" role="tab" aria-selected="false" data-screen="learn">学习</button><button class="demo-tab" role="tab" aria-selected="false" data-screen="practice">练习</button><button class="demo-tab" role="tab" aria-selected="false" data-screen="review">复习</button><button class="demo-tab" role="tab" aria-selected="false" data-screen="me">我的</button></div>
+          <div class="screen active" id="home"><div class="phone"><div class="phone-main"><div class="phone-top"><span>你好，linh_01</span><span>河内音 · 女声</span></div><h3>继续你的越南语学习</h3><div class="phone-card"><b>第一单元 · 问候</b><div class="meter" style="margin-top:10px"><span></span></div><p class="small">已完成 2 / 4 课</p><button class="primary" data-go="learn">继续第 3 课</button></div><div class="phone-card"><b>今日待复习</b><p class="small">词汇 3 项 · 句子 2 项</p><button class="primary" data-go="review">开始复习</button></div></div><div class="bottom"><button class="active">首页</button><button data-go="learn">学习</button><button data-go="practice">练习</button><button data-go="review">复习</button><button data-go="me">我的</button></div></div></div>
+          <div class="screen" id="learn"><div class="phone"><div class="phone-main"><div class="phone-top"><span>第一单元 · 第 3 课</span><span>3 / 5</span></div><div class="phone-card"><div style="display:flex;justify-content:space-between;gap:12px;align-items:center"><div><strong lang="vi" style="font:800 30px 'Be Vietnam Pro',sans-serif">xin chào</strong><p>你好</p></div><button class="sound" aria-label="播放 xin chào">▶</button></div><hr style="border:0;border-top:1px solid var(--line)"><p class="small">例句</p><p lang="vi" style="font-family:'Be Vietnam Pro',sans-serif">Xin chào, tôi là Linh.</p><p>你好，我是玲。</p></div><button class="primary" data-go="practice">进入课文练习</button></div><div class="bottom"><button data-go="home">首页</button><button class="active">学习</button><button data-go="practice">练习</button><button data-go="review">复习</button><button data-go="me">我的</button></div></div></div>
+          <div class="screen" id="practice"><div class="phone"><div class="phone-main"><div class="phone-top"><span>课文练习 1 / 3</span><span>未提交</span></div><div class="phone-card"><p><strong lang="vi">xin chào</strong> 的意思是？</p><button class="option" data-answer="wrong">谢谢</button><button class="option" data-answer="correct">你好</button><button class="option" data-answer="wrong">再见</button><button class="primary" id="submit-answer">提交答案</button><p class="small" id="answer-feedback">选择一个答案。提交前可以修改。</p></div></div><div class="bottom"><button data-go="home">首页</button><button data-go="learn">学习</button><button class="active">练习</button><button data-go="review">复习</button><button data-go="me">我的</button></div></div></div>
+          <div class="screen" id="review"><div class="phone"><div class="phone-main"><div class="phone-top"><span>复习 1 / 5</span><span>到期卡优先</span></div><div class="phone-card"><p class="small">点击后查看释义</p><strong lang="vi" style="font:800 30px 'Be Vietnam Pro',sans-serif">cảm ơn</strong><p class="muted">谢谢</p><div style="display:flex;gap:8px"><button class="option" style="border-color:var(--red)">忘了</button><button class="option" style="border-color:var(--green)">记住</button></div></div><p class="small">记住会升盒，忘了会回到第 1 盒。</p></div><div class="bottom"><button data-go="home">首页</button><button data-go="learn">学习</button><button data-go="practice">练习</button><button class="active">复习</button><button data-go="me">我的</button></div></div></div>
+          <div class="screen" id="me"><div class="phone"><div class="phone-main"><div class="phone-top"><span>linh_01</span><span>账户正常</span></div><h3>我的学习</h3><div class="phone-card"><b>学习进度</b><p class="small">查看单元完成、课文成绩与复习状态</p><button class="primary">查看进度</button></div><div class="phone-card"><b>更多学习工具</b><p class="small">发音 · 词汇库 · 音色设置</p></div><button class="option">登出</button></div><div class="bottom"><button data-go="home">首页</button><button data-go="learn">学习</button><button data-go="practice">练习</button><button data-go="review">复习</button><button class="active">我的</button></div></div></div>
+        </div>
+      </section>
+
+      <section id="rules">
+        <h2>5. 统一规则与异常处理</h2>
+        <div class="table-wrap"><table><thead><tr><th>规则</th><th>统一定义</th></tr></thead><tbody>
+          <tr><td>内容加载</td><td>课程、词汇、练习和发音内容需在进入页面时联网加载。加载中显示骨架或明确的加载状态；加载失败提供重试。首版不提供静态内容回退、下载内容或离线学习。</td></tr>
+          <tr><td>账户同步</td><td>登录后的完成状态、成绩和复习卡以账户为边界实时保存，并在同一账户的设备之间一致。首版全程在线，因此不处理离线写入、离线冲突或本地学习数据合并。</td></tr>
+          <tr><td>可访问性</td><td>答题结果、播放中、禁用、完成与错误均使用文字/图标加颜色表示。控件有可见焦点和足够点按区域。用户启用减少动态效果时，播放波纹、路线浮动和过渡关闭或显著缩短。</td></tr>
+          <tr><td>中断恢复</td><td>离开已提交的练习后，已提交结果保持；未提交答案不计入成绩。复习队列在本轮开始时冻结，避免同轮中因评分重复插入卡片。</td></tr>
+          <tr><td>不可恢复操作</td><td>仅“重置学习进度”属于用户端不可恢复操作，必须在执行前确认并清楚说明影响范围。登出不删除账户学习记录。</td></tr>
+          <tr><td>语言与音频</td><td>所有音频学习信息都要有文字内容。发音基准为河内音；预生成音频优先，系统语音仅作为播放可用性回退，且必须让用户知道当前播放状态。</td></tr>
+        </tbody></table></div>
+      </section>
+
+      <section id="questions">
+        <h2>6. 已确认产品决策</h2>
+        <div class="grid">
+          <div class="card fact"><strong>Q1 · 产品名称</strong><span>新 App 使用“越语学堂”文字品牌；图标、启动页与插画作为新 App 资产独立制作。</span></div>
+          <div class="card fact"><strong>Q2 · 账户与在线范围</strong><span>App 必须登录，首版全程在线。内容、音频及学习记录不提供离线下载、离线作答或离线同步。</span></div>
+          <div class="card fact"><strong>Q3 · 内容初始范围</strong><span>现有 Web 学习端的全部课程内容作为新 App 首批内容导入，且 App 首版覆盖全部现有普通用户学习功能。</span></div>
+          <div class="card fact"><strong>Q4 · 音频资产</strong><span>首版沿用现有河内音的男声、女声预生成音频；继续提供音色切换与系统语音降级提示。</span></div>
+          <div class="card fact"><strong>Q5 · 重置后处理</strong><span>重置学习进度采用清晰影响说明加二次确认，不额外要求重新输入用户名或密码。确认后不可恢复。</span></div>
+        </div>
+      </section>
+      <footer>版本 0.3 · 2026-11-11 · 本文覆盖当前 Web 学习端功能，不包含后台管理端。</footer>
+    </article>
+    <aside><h2>审阅重点</h2><ol><li>确认“全量 Web 学习端功能”都已纳入首版。</li><li>确认 App 必须登录且学习记录按账户跨设备一致。</li><li>确认移动端导航可重组，但不删减功能入口。</li><li>确认后再创建独立项目与技术方案。</li></ol></aside>
+  </main>
+</div>
+<script>
+  const tabs=document.querySelectorAll('.demo-tab');const screens=document.querySelectorAll('.screen');
+  function go(id){tabs.forEach(t=>t.setAttribute('aria-selected',String(t.dataset.screen===id)));screens.forEach(s=>s.classList.toggle('active',s.id===id));}
+  tabs.forEach(t=>t.addEventListener('click',()=>go(t.dataset.screen)));document.querySelectorAll('[data-go]').forEach(b=>b.addEventListener('click',()=>go(b.dataset.go)));
+  const answers=document.querySelectorAll('[data-answer]');let picked=null;answers.forEach(a=>a.addEventListener('click',()=>{if(document.getElementById('submit-answer').dataset.done)return;picked=a;answers.forEach(x=>x.classList.remove('selected'));a.classList.add('selected');document.getElementById('answer-feedback').textContent='已选择答案。提交前仍可修改。';}));
+  document.getElementById('submit-answer').addEventListener('click',function(){const feedback=document.getElementById('answer-feedback');if(!picked){feedback.textContent='请先选择一个答案。';return;}this.dataset.done='true';answers.forEach(a=>{a.disabled=true;if(a.dataset.answer==='correct')a.classList.add('correct');else if(a===picked)a.classList.add('wrong');});feedback.textContent=picked.dataset.answer==='correct'?'回答正确。正确答案是“你好”。':'本题答案是“你好”。提交后无法修改。';});
+</script>
+</body>
+</html>
