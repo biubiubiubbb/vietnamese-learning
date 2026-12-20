@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import express from 'express';
 import type { Request, Response } from 'express';
 import type { AccountDto, AuthSessionDto } from '@viet/mobile-contracts/types';
+import { hashPassword, verifyPassword } from '@viet/shared/server/password';
 import {
   LOGIN_LIMIT_PER_HOUR,
   RATE_LIMIT_WINDOW_MS,
@@ -33,25 +34,6 @@ function rejectIfLimited(res: Response, decision: RateLimitDecision): boolean {
   res.setHeader('Retry-After', String(decision.retryAfter));
   fail(res, 429, 'rate_limited', '操作过于频繁，请稍后再试');
   return true;
-}
-
-export function hashPassword(password: string): string {
-  const salt = crypto.randomBytes(16).toString('hex');
-  const hash = crypto.scryptSync(password, salt, 64).toString('hex');
-  return `scrypt$${salt}$${hash}`;
-}
-
-export function verifyPassword(password: string, stored: string): boolean {
-  const parts = String(stored ?? '').split('$');
-  if (parts.length !== 3 || parts[0] !== 'scrypt') return false;
-  const salt = parts[1];
-  const hash = parts[2];
-  if (!salt || !hash) return false;
-  const candidate = crypto.scryptSync(password, salt, 64).toString('hex');
-  const a = Buffer.from(hash, 'hex');
-  const b = Buffer.from(candidate, 'hex');
-  if (a.length !== b.length) return false;
-  return crypto.timingSafeEqual(a, b);
 }
 
 function accountOf(user: MobileUserRow): AccountDto {

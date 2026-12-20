@@ -181,6 +181,36 @@ test("packages-stay-pure 允许 mobile-contracts 引用共享的间隔实现，�
   });
 });
 
+test("password-hash-single-source 拦截在共享包之外定义的 hashPassword/verifyPassword 与 scrypt 格式实现", () => {
+  withRepo({
+    "apps/api/src/auth.ts": "export function hashPassword(password: string) { return `x:${password}`; }\n",
+    "apps/mobile-api/src/modules/auth.ts": "import crypto from 'node:crypto';\nexport function verifyPassword(password: string, salt: string) { return crypto.scryptSync(password, salt, 64); }\n",
+    "apps/api/src/b.ts": "export const legacy = (salt: string) => `scrypt${salt}$hash`;\n",
+    "packages/shared/src/server/password.ts": "import crypto from 'node:crypto';\nexport function hashPassword(p: string) { return crypto.scryptSync(p, 's', 64); }\n",
+  }, (dir) => {
+    const violations = violationsOf(dir, "password-hash-single-source");
+    assert.deepEqual(violations.map((item) => item.file).sort(), [
+      "apps/api/src/auth.ts",
+      "apps/api/src/b.ts",
+      "apps/mobile-api/src/modules/auth.ts",
+    ]);
+  });
+});
+
+test("packages-stay-pure 只允许 packages/shared/src/server 引用 node: 内置，前端共享模块与第三方依赖仍报红", () => {
+  withRepo({
+    "packages/shared/src/server/password.ts": "import crypto from 'node:crypto';\nexport const x = crypto;\n",
+    "packages/shared/src/leitner.ts": "import crypto from 'node:crypto';\nexport const y = crypto;\n",
+    "packages/shared/src/server/bad.ts": "import fs from 'node:fs';\nimport x from 'lodash';\nexport const z = [fs, x];\n",
+  }, (dir) => {
+    const violations = violationsOf(dir, "packages-stay-pure");
+    assert.deepEqual(violations.map((item) => item.file).sort(), [
+      "packages/shared/src/leitner.ts",
+      "packages/shared/src/server/bad.ts",
+    ]);
+  });
+});
+
 test('web-content-reexport-only 只允许再导出，live.ts 例外', () => {
   withRepo({
     'apps/web/src/content/vocab.ts': "export * from '@viet/shared/vocab';\nexport const extra = 1;\n",

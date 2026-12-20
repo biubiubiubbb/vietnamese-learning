@@ -176,6 +176,7 @@ const RULES = [
           if (!specifier.startsWith('./') && !specifier.startsWith('../')) {
             const allowedCross = ALLOWED_PACKAGE_CROSS_IMPORTS[packageDir] ?? [];
             if (specifier.startsWith('@viet/') && allowedCross.includes(specifier)) continue;
+            if (file.path.startsWith('packages/shared/src/server/') && specifier.startsWith('node:')) continue;
             violations.push({
               rule: this.id,
               file: file.path,
@@ -214,6 +215,36 @@ const RULES = [
               file: file.path,
               line: lineOf(file.text, match.index ?? 0),
               message: `发现${label}「${match[0].trim()}」，请改为从 @viet/shared/leitner 导入`,
+            });
+            break;
+          }
+        }
+      }
+      return violations;
+    },
+  },
+  {
+    id: 'password-hash-single-source',
+    description: '密码哈希实现只允许在 packages/shared 的 server 模块定义，其余包不得自建 hashPassword/verifyPassword 或 scrypt 格式实现',
+    check({ files }) {
+      const violations = [];
+      const patterns = [
+        /\bfunction\s+(?:hashPassword|verifyPassword)\b/,
+        /\b(?:const|let)\s+(?:hashPassword|verifyPassword)\s*=/,
+        /\bscryptSync\b/,
+        /\bscrypt\$/,
+      ];
+      for (const file of files) {
+        if (file.path.startsWith('packages/shared/')) continue;
+        if (file.path.endsWith('.test.ts') || file.path.endsWith('.test.mjs')) continue;
+        for (const pattern of patterns) {
+          const match = pattern.exec(file.text);
+          if (match) {
+            violations.push({
+              rule: this.id,
+              file: file.path,
+              line: lineOf(file.text, match.index ?? 0),
+              message: `发现本地密码哈希实现「${match[0].trim()}」，请改为从 @viet/shared/server/password 导入`,
             });
             break;
           }

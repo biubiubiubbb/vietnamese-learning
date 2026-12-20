@@ -11,13 +11,15 @@
     "./sentences": "./src/sentences.ts",
     "./pronunciation": "./src/pronunciation.ts",
     "./leitner": "./src/leitner.ts",
+    "./server/password": "./src/server/password.ts",
     "./styles/global.css": "./styles/global.css"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "test": "tsx --test src/*.test.ts"
+    "test": "tsx --test src/*.test.ts src/server/*.test.ts"
   },
   "devDependencies": {
+    "@types/node": "^22.10.0",
     "tsx": "^4.20.6",
     "typescript": "^5.8.0"
   },

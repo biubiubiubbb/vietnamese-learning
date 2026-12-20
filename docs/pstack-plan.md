@@ -207,3 +207,12 @@ harness 报红能力验证（均为临时改动，已还原）：
 - `apps/mobile-api` 构建从 `tsc` 改为 `tsup`（`noExternal: ['@viet/shared']`、`removeNodeProtocol: false`），使 dist 自包含 shared 纯函数，运行时不再直接加载 `.ts` 源。
 - 结构检查新增 `leitner-single-source`：`packages/shared/` 之外出现 `BOX_DAYS` / `INTERVAL_DAYS` 常量表、`[0,1,2,4,7,15]` / `[1,2,4,7,15]` 字面量或 `nextCard` / `nextLeitnerBox` / `leitnerIntervalDays` / `leitnerDueAt` 定义即报红；`packages-stay-pure` 定向放行 `packages/mobile-contracts` → `@viet/shared/leitner`；`app-import-boundaries` 放行 `mobile-api` → `@viet/shared`。
 - 测试：`packages/shared/src/leitner.test.ts` 覆盖盒子晋级（1→2→3→4→5→5）、封顶、间隔 1/2/4/7/15 天与 again 降级回 1；`packages/mobile-contracts/src/leitner.test.ts` 保留契约层断言。
+
+### U11 密码哈希收敛
+
+- 唯一实现：`packages/shared/src/server/password.ts`（`@viet/shared/server/password`），仅后端引用，不经过 shared 主入口，不会进入 web/admin/mobile bundle。
+- 格式标识与新格式：`PASSWORD_HASH_FORMAT = 'scrypt$v1'`，写入 `scrypt$v1$<salt>$<hash>`（16 字节随机 hex 盐，scrypt keylen 64）。
+- 历史兼容：`parsePasswordHash` 在边界一次性识别 `scrypt-v1`、`legacy-scrypt`（`scrypt$salt$hash`，mobile-api 旧格式）与 `legacy-colon`（`salt:hash`，api 旧格式），返回带格式标签的 `ParsedPasswordHash`；无法识别返回 `null`，`verifyPassword` 按校验失败处理。内部 `matchesParsed` 只接收已解析类型，不再二次解析格式。
+- 调用方迁移：`apps/api/src/auth.ts`、`apps/api/src/accounts.ts`、`apps/mobile-api/src/modules/auth.ts` 改为从 `@viet/shared/server/password` 导入；两处本地 `hashPassword` / `verifyPassword` 实现删除，不留兼容转出口。
+- 结构检查新增 `password-hash-single-source`：`packages/shared/` 之外出现 `hashPassword` / `verifyPassword` 定义、`scryptSync` 或 `scrypt$` 字面量即报红；`packages-stay-pure` 允许 `packages/shared/src/server/` 引用 `node:` 内置模块，前端共享模块仍禁止。
+- 测试：`packages/shared/src/server/password.test.ts` 5 项覆盖新格式写入与校验、两种旧格式校验、错误密码拒绝、畸形哈希边界失败、两处旧实现已删除且改为导入共享模块；`grep -rn "function hashPassword\|function verifyPassword\|scryptSync" apps packages --include="*.ts" --include="*.tsx"`（排除 shared/node_modules/dist）退出码 1（0 命中）。

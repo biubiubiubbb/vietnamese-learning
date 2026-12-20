@@ -1,22 +1,11 @@
 import crypto from 'node:crypto';
 import type { NextFunction, Request, Response } from 'express';
+import { hashPassword, verifyPassword } from '@viet/shared/server/password';
 import { db, now } from './db';
 import { countOf, parseAdminSessionRow, parseAdminUserRow } from './rows';
 
 const SESSION_COOKIE = 'admin_session';
 const SESSION_DAYS = 7;
-
-export function hashPassword(password: string, salt = crypto.randomBytes(16).toString('hex')) {
-  const hash = crypto.scryptSync(password, salt, 64).toString('hex');
-  return `${salt}:${hash}`;
-}
-
-export function verifyPassword(password: string, stored: string) {
-  const [salt, hash] = String(stored).split(':');
-  if (!salt || !hash) return false;
-  const candidate = crypto.scryptSync(password, salt, 64).toString('hex');
-  return crypto.timingSafeEqual(Buffer.from(hash, 'hex'), Buffer.from(candidate, 'hex'));
-}
 
 export function cookieAttrs(maxAge: number) {
   const sameSite = process.env.COOKIE_SAMESITE ?? 'Lax';

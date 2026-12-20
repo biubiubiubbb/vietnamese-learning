@@ -37,8 +37,9 @@
 - 禁止 `@ts-ignore`、`@ts-expect-error`、`@ts-nocheck`、`eslint-disable`、`as any`。
 - 所有 `apps/*/src`、`apps/*/app` 与 `packages/*/src` 禁止 `any` 类型。
 - 数据库查询返回 `unknown`，读取行数据必须经 `apps/api/src/rows.ts` 或 `apps/mobile-api/src/rows.ts` 的解析器转成行类型；字段缺失、类型不符或枚举越界会抛错（接口返回 500），不要用回退值静默继续。后台写入接口在边界校验枚举与 JSON 字段。
-- `packages/*` 只能相对导入包内文件，不得依赖外部模块；唯一例外是 `packages/mobile-contracts` 可定向引用 `@viet/shared/leitner`（Leitner 纯函数唯一实现）。
+- `packages/*` 只能相对导入包内文件，不得依赖外部模块；例外：`packages/mobile-contracts` 可定向引用 `@viet/shared/leitner`；`packages/shared/src/server/` 下的后端专用模块可引用 `node:` 内置模块（不得从 shared 主入口再导出，避免进入前端 bundle）。
 - Leitner 五盒间隔只允许在 `packages/shared/src/leitner.ts` 定义（`@viet/shared/leitner`），其余包不得自建间隔常量表或同名函数，一律导入调用；盒子晋级/降级与间隔计算都走 `nextLeitnerBox` / `leitnerIntervalDays` / `leitnerDueAt`。
+- 密码哈希只允许在 `packages/shared/src/server/password.ts` 实现（`@viet/shared/server/password`）：新写入格式 `scrypt$v1$<salt>$<hash>`，校验同时兼容旧格式 `salt:hash` 与 `scrypt$salt$hash`。哈希格式解析只在 `parsePasswordHash` 边界做一次并返回 `ParsedPasswordHash`，内部逻辑只信任该类型；其余包不得自建 `hashPassword` / `verifyPassword` 或 scrypt 实现。
 - 依赖白名单：`api` / `web` / `admin` 只能用 `@viet/shared`；`mobile` 只能用 `@viet/mobile-contracts`；`mobile-api` 可用 `@viet/mobile-contracts` 与 `@viet/shared`；禁止跨 app 相对导入。
 - `apps/mobile-api` 必须从 `@viet/mobile-contracts/types` 导入 DTO，不得本地重抄契约接口。响应形状以 contracts 为准。
 - `apps/web/src/content` 下除 `live.ts` 外只能是 `export * from '@viet/shared/...'`。
