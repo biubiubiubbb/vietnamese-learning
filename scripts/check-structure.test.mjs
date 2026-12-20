@@ -1,0 +1,167 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { checkRepo, RULE_IDS } from './check-structure.mjs';
+import { ROOT } from './lib.mjs';
+
+function withRepo(files, fn) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'viet-structure-'));
+  try {
+    for (const [rel, content] of Object.entries(files)) {
+      const full = path.join(dir, rel);
+      fs.mkdirSync(path.dirname(full), { recursive: true });
+      fs.writeFileSync(full, content);
+    }
+    return fn(dir);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+function violationsOf(dir, rule) {
+  return checkRepo(dir).violations.filter((violation) => violation.rule === rule);
+}
+
+const CLEAN_MOBILE_API = {
+  'apps/mobile-api/src/modules/content.ts': [
+    "import type { VocabDto } from '@viet/mobile-contracts/types';",
+    'export const vocab: VocabDto[] = [];',
+  ].join('\n'),
+};
+
+test('no-type-suppression 拦截 @ts-ignore、eslint-disable 与 as any', () => {
+  withRepo({
+    'apps/api/src/a.ts': [
+      '// @ts-ignore',
+      'export const a = (null as unknown as { x: number }).x;',
+      'export const b = {} as any;',
+      '// eslint-disable-next-line no-console',
+      'export const c = 1;',
+    ].join('\n'),
+  }, (dir) => {
+    const violations = violationsOf(dir, 'no-type-suppression');
+    assert.equal(violations.length, 3);
+    assert.deepEqual(violations.map((item) => item.line), [1, 3, 4]);
+  });
+
+  withRepo({ 'apps/api/src/clean.ts': 'export const value: number = 1;\n' }, (dir) => {
+    assert.deepEqual(violationsOf(dir, 'no-type-suppression'), []);
+  });
+});
+
+test('no-any-outside-api 拦截 UI 与共享包里的 any，不误伤 API 层的 Row = any', () => {
+  withRepo({
+    'apps/web/src/a.ts': 'export const a: any = 1;\n',
+    'apps/mobile/src/b.ts': 'export const b: any[] = [];\n',
+    'packages/shared/src/c.ts': 'export type C = Record<string, any>;\n',
+    'apps/api/src/db.ts': 'type Row = any;\nexport function f(row: Row) { return row; }\n',
+  }, (dir) => {
+    const violations = violationsOf(dir, 'no-any-outside-api');
+    assert.deepEqual(violations.map((item) => item.file).sort(), [
+      'apps/mobile/src/b.ts',
+      'apps/web/src/a.ts',
+      'packages/shared/src/c.ts',
+    ]);
+  });
+});
+
+test('packages-stay-pure 拦截共享包依赖外部模块或跨包引用，放行包内相对导入与测试文件', () => {
+  withRepo({
+    'packages/shared/src/bad.ts': [
+      "import fs from 'node:fs';",
+      "import { x } from '../../apps/web/src/main';",
+    ].join('\n'),
+    'packages/shared/src/good.ts': "import type { Pos } from './types';\nexport type P = Pos;\n",
+    'packages/mobile-contracts/src/leitner.test.ts': "import test from 'node:test';\ntest('x', () => {});\n",
+  }, (dir) => {
+    const violations = violationsOf(dir, 'packages-stay-pure');
+    assert.equal(violations.length, 2);
+    assert.ok(violations.every((item) => item.file === 'packages/shared/src/bad.ts'));
+  });
+});
+
+test('app-import-boundaries 拦截跨 app 导入与不允许的 @viet 包', () => {
+  withRepo({
+    'apps/web/src/bad.ts': [
+      "import { x } from '@viet/mobile-contracts';",
+      "import { y } from '../../api/src/db';",
+      "import { z } from '@viet/shared/types';",
+    ].join('\n'),
+    'apps/api/src/good.ts': "import { POS_LABEL } from '@viet/shared/types';\nexport { POS_LABEL };\n",
+    'apps/mobile-api/src/db.ts': "export const dbPath = new URL('../../api/data/app.db', import.meta.url);\n",
+  }, (dir) => {
+    const violations = violationsOf(dir, 'app-import-boundaries');
+    assert.equal(violations.length, 2);
+    assert.deepEqual(violations.map((item) => item.line), [1, 2]);
+    assert.match(violations[0].message, /@viet\/mobile-contracts/);
+    assert.match(violations[1].message, /跨 app/);
+  });
+});
+
+test('mobile-api-uses-contracts 拦截本地重抄契约类型与缺失的契约导入', () => {
+  withRepo({
+    'apps/mobile-api/src/modules/content.ts': [
+      'export interface VocabDto {',
+      '  id: string;',
+      '}',
+      'export interface PronunciationPayload { tones: unknown[]; }',
+    ].join('\n'),
+  }, (dir) => {
+    const violations = violationsOf(dir, 'mobile-api-uses-contracts');
+    assert.ok(violations.some((item) => /未从 @viet\/mobile-contracts 导入/.test(item.message)));
+    assert.ok(violations.some((item) => item.line === 1 && /VocabDto/.test(item.message)));
+    assert.ok(violations.some((item) => item.line === 4 && /PronunciationPayload/.test(item.message)));
+  });
+
+  withRepo(CLEAN_MOBILE_API, (dir) => {
+    assert.deepEqual(violationsOf(dir, 'mobile-api-uses-contracts'), []);
+  });
+});
+
+test('mobile-api-uses-contracts 能抓出改造前的历史 content.ts', () => {
+  const oldSource = execFileSync('git', ['-C', ROOT, 'show', '7cc859b:apps/mobile-api/src/modules/content.ts'], {
+    encoding: 'utf8',
+  });
+  withRepo({ 'apps/mobile-api/src/modules/content.ts': oldSource }, (dir) => {
+    const violations = violationsOf(dir, 'mobile-api-uses-contracts');
+    assert.ok(violations.length >= 5, `旧版 content.ts 应报出多处违例，实际 ${violations.length}`);
+    assert.ok(violations.some((item) => /VocabDto/.test(item.message)));
+    assert.ok(violations.some((item) => /PronunciationPayload/.test(item.message)));
+  });
+});
+
+test('web-content-reexport-only 只允许再导出，live.ts 例外', () => {
+  withRepo({
+    'apps/web/src/content/vocab.ts': "export * from '@viet/shared/vocab';\nexport const extra = 1;\n",
+    'apps/web/src/content/types.ts': "export * from '@viet/shared/types';\n",
+    'apps/web/src/content/live.ts': 'export async function hydrateContent() { return true; }\n',
+  }, (dir) => {
+    const violations = violationsOf(dir, 'web-content-reexport-only');
+    assert.equal(violations.length, 1);
+    assert.equal(violations[0].file, 'apps/web/src/content/vocab.ts');
+    assert.equal(violations[0].line, 2);
+  });
+});
+
+test('no-console-in-ui 拦截调试日志，放行 console.error', () => {
+  withRepo({
+    'apps/web/src/a.ts': "console.log('x');\nconsole.error('y');\n",
+    'apps/admin/src/b.tsx': "console.debug('z');\n",
+    'apps/api/src/c.ts': "console.log('allowed in api');\n",
+  }, (dir) => {
+    const violations = violationsOf(dir, 'no-console-in-ui');
+    assert.deepEqual(violations.map((item) => `${item.file}:${item.line}`).sort(), [
+      'apps/admin/src/b.tsx:1',
+      'apps/web/src/a.ts:1',
+    ]);
+  });
+});
+
+test('当前仓库通过全部结构规则', () => {
+  const result = checkRepo(ROOT);
+  assert.deepEqual(result.violations, []);
+  assert.equal(RULE_IDS.length, result.rules.length);
+});
