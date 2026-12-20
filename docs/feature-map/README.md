@@ -15,8 +15,8 @@
 | 功能 | 页面文件 | 验证入口 | 是否有自动验证 |
 | --- | --- | --- | --- |
 | 单元与课程浏览 | `docs/feature-map/curriculum.md` | `node scripts/smoke-runtime.mjs`、`node scripts/smoke-web.mjs` | 有 |
-| 词汇学习 | `docs/feature-map/vocabulary.md` | `node scripts/smoke-runtime.mjs`（仅数据层） | 无 |
-| 句子练习 | `docs/feature-map/sentence-practice.md` | `node scripts/smoke-runtime.mjs`（仅内容/分块） | 无 |
+| 词汇学习 | `docs/feature-map/vocabulary.md` | `node scripts/smoke-pages.mjs vocabulary` | 有 |
+| 句子练习 | `docs/feature-map/sentence-practice.md` | `node scripts/smoke-pages.mjs lesson-practice` | 有 |
 | 发音与字母 | `docs/feature-map/pronunciation.md` | `node scripts/smoke-runtime.mjs`（仅数据层） | 无 |
 | 音频 | `docs/feature-map/audio.md` | `node scripts/smoke-runtime.mjs` | 有 |
 | 复习与 Leitner 进度 | `docs/feature-map/review-leitner.md` | `npm test -w @viet/shared`、`node scripts/smoke-runtime.mjs` | 有 |
@@ -29,18 +29,16 @@
 ## 统计
 
 - 功能页总数：11
-- 有自动验证：7（`curriculum`、`audio`、`review-leitner`、`web-practice`、`admin-backend`、`account-auth`、`mobile-api`）
-- 无自动验证：4（`vocabulary`、`sentence-practice`、`pronunciation`、`mobile-learning`）
-- 自动验证覆盖率：7 / 11 = 64%（实时数字用 `node scripts/feature-map-coverage.mjs` 查看）
+- 有自动验证：9（`curriculum`、`vocabulary`、`sentence-practice`、`audio`、`review-leitner`、`web-practice`、`admin-backend`、`account-auth`、`mobile-api`）
+- 无自动验证：2（`pronunciation`、`mobile-learning`）
+- 自动验证覆盖率：9 / 11 = 82%（实时数字用 `node scripts/feature-map-coverage.mjs` 查看）
 
 ## 待验证清单（给主人的待办）
 
 按优先级排列，每一项都写清缺什么：
 
-1. **词汇页 UI**（`vocabulary.md`）：缺 `/vocabulary` 的搜索过滤、词条详情展开与「去复习」跳转的自动断言（现有只覆盖词条数据自洽）。
-2. **句子练习与影子跟读 UI**（`sentence-practice.md`）：缺 `/lesson/:lessonId/practice` 的答题、对错反馈、完成页断言，以及麦克风权限降级路径的验证。
-3. **发音页 UI**（`pronunciation.md`）：缺 `/pronunciation` 六个声调、29 个字母、易混音、标调规则区块的渲染断言（现有只覆盖接口数据）。
-4. **移动端 App 界面**（`mobile-learning.md`）：缺 Expo 页面级自动化测试（登录 → 首页 → 学习地图 → 课次 → 复习 → 我的 的渲染/交互），目前只能人工在模拟器按用户路径检查；后端契约已由 `node scripts/smoke-runtime.mjs` 覆盖。
+1. **发音页 UI**（`pronunciation.md`）：缺 `/pronunciation` 六个声调、29 个字母、易混音、标调规则区块的渲染断言（现有只覆盖接口数据）。
+2. **移动端 App 界面**（`mobile-learning.md`）：缺 Expo 页面级自动化测试（登录 → 首页 → 学习地图 → 课次 → 复习 → 我的 的渲染/交互），目前只能人工在模拟器按用户路径检查；后端契约已由 `node scripts/smoke-runtime.mjs` 覆盖。
 
 ## 验证工具速查
 

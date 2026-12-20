@@ -174,8 +174,227 @@ async function runPractice(page, siteBase, vocabByZh) {
   }
 }
 
+async function runVocabulary(ctx) {
+  const { page, siteBase, content } = ctx;
+  console.log('web /vocabulary');
+  const readCount = async () => {
+    const text = await page.text();
+    const match = /共 (\d+) 个词条/.exec(text);
+    return match ? Number(match[1]) : null;
+  };
+
+  await check('词汇页加载、词条总数与接口一致', async () => {
+    await page.navigate(`${siteBase}/vocabulary`);
+    await page.waitFor('document.body.innerText.includes("共 ") && document.body.innerText.includes("个词条")', { label: '词汇页渲染' });
+    const total = await readCount();
+    assert.equal(total, content.vocab.length, '页面词条总数应与 /api/content 一致');
+    assert.equal(await page.count('.word-card'), total, '初始应渲染全部词条卡片');
+    return `${total} 个词条`;
+  });
+
+  await check('词条卡片展示越南语 / 中文 / 词性 / 发音按钮', async () => {
+    const firstItem = content.vocab[0];
+    const card = await page.evaluate(`(() => {
+      const el = document.querySelector('.word-card');
+      return el ? { text: el.innerText, buttons: el.querySelectorAll('button').length } : null;
+    })()`);
+    assert.ok(card, '应存在词条卡片');
+    assert.ok(card.text.includes(firstItem.vi), `卡片应显示越南语「${firstItem.vi}」`);
+    assert.ok(card.text.includes(firstItem.zh), `卡片应显示中文「${firstItem.zh}」`);
+    assert.match(card.text, /名词|动词|形容词|副词|代词|数词|量词|介词|连词|助词|短语/, '卡片应显示词性标签');
+    assert.ok(card.buttons >= 1, '卡片应有发音按钮');
+    return firstItem.vi;
+  });
+
+  await check('搜索过滤后列表数量变化且内容匹配', async () => {
+    const total = await readCount();
+    await page.typeInto('input', 'xin chào');
+    await page.waitFor(`!document.body.innerText.includes("共 ${total} 个词条")`, { label: '搜索后数量变化' });
+    const filtered = await readCount();
+    assert.ok(filtered !== null && filtered >= 1 && filtered < total, `搜索 xin chào 应缩小结果（${filtered}/${total}）`);
+    assert.equal(await page.count('.word-card'), filtered, '卡片数量应与「共 N 个词条」一致');
+    const cardTexts = await page.evaluate(`[...document.querySelectorAll('.word-card')].map((el) => el.innerText)`);
+    for (const text of cardTexts) assert.ok(text.toLowerCase().includes('xin chào'), '过滤结果都应包含搜索词');
+
+    // 中文关键词也能命中（按 zh 过滤）
+    await page.typeInto('input', '');
+    await page.waitFor(`document.body.innerText.includes("共 ${total} 个词条")`, { label: '清空搜索后恢复全量' });
+    await page.typeInto('input', '你好');
+    await page.waitFor(`!document.body.innerText.includes("共 ${total} 个词条")`, { label: '中文搜索后数量变化' });
+    const zhFiltered = await readCount();
+    assert.ok(zhFiltered !== null && zhFiltered >= 1 && zhFiltered < total, '中文搜索应缩小结果');
+    const zhTexts = await page.evaluate(`[...document.querySelectorAll('.word-card')].map((el) => el.innerText)`);
+    for (const text of zhTexts) assert.ok(text.includes('你好'), '中文过滤结果都应包含「你好」');
+
+    await page.typeInto('input', '');
+    await page.waitFor(`document.body.innerText.includes("共 ${total} 个词条")`, { label: '清空搜索恢复全量' });
+    return `xin chào→${filtered}，你好→${zhFiltered}`;
+  });
+
+  await check('跳复习链接指向 /review', async () => {
+    const link = await page.evaluate(`(() => {
+      const el = document.querySelector('a[href="/review"]');
+      return el ? el.textContent.trim() : null;
+    })()`);
+    assert.ok(link, '应存在指向 /review 的链接');
+    assert.ok(link.includes('复习'), `链接文案应包含「复习」：${link}`);
+    return link;
+  });
+}
+
+async function waitUntil(fn, { timeoutMs = 10_000, label = '条件' } = {}) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (await fn()) return true;
+    await new Promise((resolve) => setTimeout(resolve, 80));
+  }
+  throw new Error(`等待超时（${label}）`);
+}
+
+async function runLessonPractice(ctx) {
+  const { page, siteBase, content, apiPort, sessionToken } = ctx;
+  console.log('web /lesson/:lessonId/practice');
+  const lesson = content.lessons[0];
+
+  await check('课次练习页渲染标题与题目区', async () => {
+    await page.navigate(`${siteBase}/lesson/${lesson.id}/practice`);
+    await page.waitFor(`document.body.innerText.includes(${JSON.stringify(`练习 · ${lesson.title}`)})`, { label: '课次练习页渲染' });
+    const text = await page.text();
+    assert.ok(text.includes('句子练习') || text.includes('课文练习'), '应渲染句子练习或课文练习区');
+    assert.match(text, /本课共 \d+ 题/, '应展示题目总数');
+    return lesson.id;
+  });
+
+  await check('逐题作答：出现对错反馈与正确答案，全部答完出现得分与完成按钮', async () => {
+    const feedbacks = [];
+    for (let guard = 0; guard < 60; guard += 1) {
+      const target = await page.evaluate(`(() => {
+        const cards = [...document.querySelectorAll('.card.mb16')];
+        const idx = cards.findIndex((card) => [...card.querySelectorAll('button')].some((node) => node.textContent.trim() === '提交'));
+        if (idx === -1) return null;
+        const card = cards[idx];
+        return {
+          idx,
+          hasInput: Boolean(card.querySelector('input')),
+          bankButtons: card.querySelectorAll('.order-bank:not(.answer) button').length,
+        };
+      })()`);
+      if (!target) break;
+
+      if (target.hasInput) {
+        await page.evaluate(`(() => {
+          const card = document.querySelectorAll('.card.mb16')[${target.idx}];
+          const el = card.querySelector('input');
+          const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+          setter.call(el, 'zzz');
+          el.dispatchEvent(new Event('input', { bubbles: true }));
+        })()`);
+      } else if (target.bankButtons > 0) {
+        for (let step = 0; step < 30; step += 1) {
+          const state = await page.evaluate(`(() => {
+            const card = document.querySelectorAll('.card.mb16')[${target.idx}];
+            const submit = [...card.querySelectorAll('button')].find((node) => node.textContent.trim() === '提交');
+            const chunk = card.querySelector('.order-bank:not(.answer) button');
+            return { enabled: Boolean(submit && !submit.disabled), hasChunk: Boolean(chunk), before: card.querySelectorAll('.order-bank:not(.answer) button').length };
+          })()`);
+          if (state.enabled || !state.hasChunk) break;
+          await page.evaluate(`(() => {
+            document.querySelectorAll('.card.mb16')[${target.idx}].querySelector('.order-bank:not(.answer) button').click();
+          })()`);
+          await page.waitFor(`document.querySelectorAll('.card.mb16')[${target.idx}].querySelectorAll('.order-bank:not(.answer) button').length < ${state.before}`, {
+            label: '词序题选中词块',
+          });
+        }
+      } else {
+        await page.evaluate(`(() => {
+          const card = document.querySelectorAll('.card.mb16')[${target.idx}];
+          const btn = [...card.querySelectorAll('button')].find((node) => {
+            const text = node.textContent.trim();
+            return text && !text.includes('播放') && text !== '提交' && !text.includes('提示') && !node.classList.contains('sentence-chunk');
+          });
+          if (btn) btn.click();
+        })()`);
+      }
+
+      await page.waitFor(`(() => {
+        const card = document.querySelectorAll('.card.mb16')[${target.idx}];
+        const btn = [...card.querySelectorAll('button')].find((node) => node.textContent.trim() === '提交');
+        return Boolean(btn && !btn.disabled);
+      })()`, { label: '作答后提交按钮可用' });
+      await page.evaluate(`(() => {
+        const card = document.querySelectorAll('.card.mb16')[${target.idx}];
+        const btn = [...card.querySelectorAll('button')].find((node) => node.textContent.trim() === '提交');
+        btn.click();
+      })()`);
+      await page.waitFor(`(() => {
+        const card = document.querySelectorAll('.card.mb16')[${target.idx}];
+        const text = card.innerText;
+        return text.includes('✓ 答对了') || text.includes('✗');
+      })()`, { label: '提交后出现对错反馈' });
+      const feedback = await page.evaluate(`(() => {
+        const card = document.querySelectorAll('.card.mb16')[${target.idx}];
+        const el = [...card.querySelectorAll('strong')].find((node) => (node.textContent || '').includes('答对了') || (node.textContent || '').includes('✗'));
+        return { feedback: el ? el.textContent.trim() : '', text: card.innerText };
+      })()`);
+      assert.ok(
+        feedback.feedback.includes('✓ 答对了') || feedback.feedback.includes('✗ 再想想') || feedback.feedback.includes('✗ 正确答案：'),
+        `反馈文案应为答对或答错：${feedback.feedback}`,
+      );
+      if (target.hasInput && !feedback.feedback.includes('✓ 答对了')) {
+        assert.match(feedback.text, /正确答案：|参考答案：/, '填空题答错应展示正确答案或参考答案');
+      }
+      feedbacks.push(feedback.feedback);
+    }
+    assert.ok(feedbacks.length >= 1, '应至少作答一道题');
+    assert.ok(feedbacks.some((item) => item.startsWith('✗')), '乱填答案应出现判错反馈');
+
+    const text = await page.text();
+    const scoreMatch = /得分 (\d+) \/ (\d+)/.exec(text);
+    assert.ok(scoreMatch, '全部答完应出现「得分 X / N」');
+    assert.ok(text.includes('完成本课，盖章打卡'), '全部答完应出现「完成本课，盖章打卡」按钮');
+    return `作答 ${feedbacks.length} 题，得分 ${scoreMatch[1]}/${scoreMatch[2]}`;
+  });
+
+  await check('完成本课盖章并写入 api 进度', async () => {
+    await page.clickText('完成本课，盖章打卡');
+    await page.waitFor('document.body.innerText.includes("已完成 ✓")', { label: '盖章完成状态' });
+    await waitUntil(async () => {
+      const response = await fetch(`http://127.0.0.1:${apiPort}/api/account/progress`, {
+        headers: { Cookie: `user_session=${sessionToken}` },
+      });
+      if (!response.ok) return false;
+      const progress = await response.json();
+      return Array.isArray(progress.completedLessons) && progress.completedLessons.includes(lesson.id);
+    }, { label: '课次完成写入 api 进度' });
+    return `completedLessons 包含 ${lesson.id}`;
+  });
+
+  await check('影子跟读：无麦克风权限时给出降级提示', async () => {
+    await page.navigate(`${siteBase}/pronunciation`);
+    await page.waitFor('document.body.innerText.includes("跟读录音")', { label: '跟读录音区块渲染' });
+    const fallback = 'document.body.innerText.includes("当前浏览器不支持录音")';
+    const clicked = await page.evaluate(`(() => {
+      const btn = [...document.querySelectorAll('button')].find((node) => node.textContent.includes('开始录音'));
+      if (!btn) return false;
+      btn.click();
+      return true;
+    })()`);
+    if (clicked) {
+      await page.waitFor(
+        `${fallback} || document.body.innerText.includes("麦克风权限被拒绝") || document.body.innerText.includes("没有找到可用的麦克风") || document.body.innerText.includes("没能打开麦克风")`,
+        { label: '麦克风降级提示' },
+      );
+    } else {
+      await page.waitFor(fallback, { label: '浏览器不支持录音提示' });
+    }
+    return clicked ? '点击开始录音后出现权限/设备降级提示' : '显示浏览器不支持录音降级提示';
+  });
+}
+
 const GROUP_RUNNERS = {
-  practice: runPractice,
+  practice: (ctx) => runPractice(ctx.page, ctx.siteBase, ctx.vocabByZh),
+  vocabulary: runVocabulary,
+  'lesson-practice': runLessonPractice,
 };
 
 async function main() {
@@ -236,8 +455,9 @@ async function main() {
     page = await Page.create(cdp);
     await page.setCookie('user_session', sessionToken, `${siteBase}/`);
 
+    const ctx = { page, siteBase, content, vocabByZh, apiPort, sessionToken };
     for (const group of groups) {
-      await GROUP_RUNNERS[group](page, siteBase, vocabByZh);
+      await GROUP_RUNNERS[group](ctx);
     }
     console.log('页面 smoke 通过');
   } finally {

@@ -267,3 +267,13 @@ harness 报红能力验证（均为临时改动，已还原）：
 - 新增 `scripts/smoke-pages.mjs`（先支持 `practice` 组，后续 U17/U18 扩展）：起 api 构建产物 + 静态站 + 无头 Chrome，注册账号注入 `user_session` Cookie，逐个跑 `/practice?mode=...` 五种题型：选择/输入答案并提交，断言对错反馈文案、答错展示正确答案、结束页「本组得分 X / N」与答对次数一致、「去复习」入口；「补全声调」输入去调文本断言判对或提示声调不对，「听写句子」乱填断言判错并展示正确答案，「中译越」按当前中文释义从 `/api/content` 反查越南语，唯一对应时断言判对。
 - `scripts/verify.sh` 在 web smoke 后新增 `page smoke` 步骤；`AGENTS.md` 验证步骤增至 10 步；`docs/feature-map/web-practice.md` 更新为 `自动验证：有` 并修正坑（真实现状：`checkAnswer` 严格比对含声调，`toneless` 模式只影响提示）；README 统计更新为 7/11（64%）。
 - 实测：`npm test -w @viet/web` 12 项通过；`node scripts/smoke-pages.mjs practice` 五种题型全部通过；`bash scripts/verify.sh` 退出码 0（VERIFY PASSED），覆盖率 `7/11（64%）`。
+
+### U17 词汇页与句子练习页断言
+
+- `scripts/smoke-pages.mjs` 新增 `vocabulary` 与 `lesson-practice` 两组：
+  - `/vocabulary`：断言 315 张 `.word-card` 与「共 N 个词条」及 `/api/content` 一致；首卡展示越南语/中文/词性标签与发音按钮；搜索 `xin chào` 与 `你好` 后数量缩小且卡片数量与每张卡片内容匹配，清空恢复全量；存在指向 `/review` 且文案含「复习」的链接。
+  - `/lesson/:lessonId/practice`：断言标题「练习 · 课次标题」与「本课共 N 题」；逐题作答（填空乱填、词序逐个点选词块、选择点选项）后每卡出现对错反馈，填空判错展示正确答案/参考答案，乱填至少一次判错；答完出现「得分 X / N」与「完成本课，盖章打卡」，点击后出现「已完成 ✓」且 `/api/account/progress` 的 `completedLessons` 包含该课次。
+  - 影子跟读（组件位于 `/pronunciation`）：点「● 开始录音」后断言出现麦克风权限/设备降级提示（无头 Chrome 未授权麦克风）。
+- 发现并记录（未改产品行为与判分逻辑）：`apps/web/src/lib/quiz.ts` 的 `checkAnswer(input, answer, _mode)` 忽略 `mode`，统一走 `checkFill` 严格比对（保留声调）；`/practice` 的「补全声调」输入去调文本会判错并提示「字母对了，声调还没写对」。`web-practice.md` 已修正原先「判分允许不带声调」的不准确表述。
+- 功能页 `vocabulary.md`、`sentence-practice.md` 更新为 `自动验证：有`；README 统计更新为 9/11（82%）。
+- 实测：`node scripts/smoke-pages.mjs vocabulary lesson-practice` 8 项断言全过；`bash scripts/verify.sh` 退出码 0（VERIFY PASSED），覆盖率 `9/11（82%）`。
