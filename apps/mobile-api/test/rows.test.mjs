@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import net from 'node:net';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -16,6 +17,20 @@ import {
 } from '../src/rows.ts';
 
 const APP_DIR = path.resolve(import.meta.dirname, '..');
+
+/** 向系统要一个临时空闲端口（监听 0 端口后立刻关闭），避免随机端口撞车导致偶发超时。 */
+function freePort() {
+  return new Promise((resolve, reject) => {
+    const server = net.createServer();
+    server.unref();
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', () => {
+      const address = server.address();
+      const port = typeof address === 'object' && address ? address.port : 0;
+      server.close((error) => (error ? reject(error) : resolve(port)));
+    });
+  });
+}
 
 const VALID_USER = {
   id: 1,
@@ -68,7 +83,7 @@ test('内容 JSON 字段严格解析，损坏数据直接抛错', () => {
 
 test('非法数据库行在接口层返回 500，而不是静默返回错误数据', async () => {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'viet-mobile-rows-'));
-  const port = 13600 + Math.floor(Math.random() * 300);
+  const port = await freePort();
   const base = `http://127.0.0.1:${port}`;
   const child = spawn(process.execPath, ['--import', 'tsx', 'src/index.ts'], {
     cwd: APP_DIR,
@@ -116,7 +131,19 @@ test('非法数据库行在接口层返回 500，而不是静默返回错误数�
     const body = await broken.json();
     assert.equal(body.error.code, 'server_error');
   } finally {
-    child.kill('SIGTERM');
+    if (child.exitCode === null && child.signalCode === null) {
+      await new Promise((resolve) => {
+        const timer = setTimeout(() => {
+          child.kill('SIGKILL');
+          resolve();
+        }, 5000);
+        child.once('exit', () => {
+          clearTimeout(timer);
+          resolve();
+        });
+        child.kill('SIGTERM');
+      });
+    }
     fs.rmSync(dataDir, { recursive: true, force: true });
   }
 });

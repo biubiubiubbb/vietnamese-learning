@@ -305,3 +305,8 @@ harness 报红能力验证（均为临时改动，已还原）：
 - 已知未覆盖细项写入 `docs/feature-map/README.md` 待验证清单：移动端练习 tab、退出登录（RN Web `Alert.alert`）、音频播放、真实录音。
 - `scripts/verify.sh` 末尾新增 `mobile web smoke` 步骤；`AGENTS.md` 验证步骤增至 11 步；`verify-viet` 技能速查补充页面级 smoke；`docs/feature-map/mobile-learning.md` 更新为 `自动验证：有`；覆盖率重新计算为 **11/11（100%）**。
 - 实测：`node scripts/smoke-mobile-web.mjs` 6 项全过；`node scripts/feature-map-coverage.mjs` 输出 `功能地图自动验证覆盖率：11/11（100%）`；`bash scripts/verify.sh` 退出码 0（VERIFY PASSED）。
+
+### U21 修掉最后一批随机端口（rows.test.mjs）
+
+- `apps/mobile-api/test/rows.test.mjs`：`freePort()` 改为 `net.createServer().listen(0, '127.0.0.1')` 取系统分配空闲端口后 `close`；`finally` 中等待子进程 `exit`（SIGTERM，5 秒兜底 SIGKILL）后再清理临时目录，确保端口与数据目录释放。与 U19 对 `security.test.mjs` 的修法一致。
+- 连续 5 次 `npm test -w @viet/mobile-api`：每次 11 tests / 11 pass / 0 fail。
