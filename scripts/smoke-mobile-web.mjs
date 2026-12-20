@@ -82,6 +82,69 @@ async function clickTab(page, label) {
   if (!clicked) await clickByText(page, label, { exact: true });
 }
 
+/**
+ * 在 Expo web 产物里定位 react-native-web 的 Alert 模块 ID。
+ * RN Web 0.21 的 Alert.alert 是空实现（class{static alert(){}}）：不弹窗、也没有按钮可点，
+ * 移动端「退出登录 / 重置进度」的确认弹窗在 web 上会被静默吞掉。页面级验证用 DOM 弹窗垫片替换它，
+ * 这样确认按钮的 onPress 才能被真实触发；垫片只存在于 smoke 脚本，不改动 App 代码。
+ */
+function findAlertModuleId(exportDir) {
+  const bundleDir = path.join(exportDir, '_expo', 'static', 'js', 'web');
+  for (const name of fs.readdirSync(bundleDir)) {
+    if (!name.endsWith('.js')) continue;
+    const text = fs.readFileSync(path.join(bundleDir, name), 'utf8');
+    const index = text.indexOf('static alert(){');
+    if (index === -1) continue;
+    const match = /static alert\(\)\{\}[\s\S]{0,200}?\},(\d+),\[\]/.exec(text.slice(index));
+    if (match) return Number(match[1]);
+  }
+  throw new Error('在 Expo web 产物里找不到 react-native-web 的 Alert 模块（无法为 RN Web 的空实现 Alert.alert 安装 DOM 弹窗垫片）');
+}
+
+/** 把 Alert.alert 替换成可点击的 DOM 弹窗；若当前实现不是空壳则保持原样并返回原因。 */
+async function installAlertDialog(page, moduleId) {
+  return page.evaluate(`(() => {
+    const register = globalThis.__r;
+    if (typeof register !== 'function') return { ok: false, reason: 'globalThis.__r 不可用' };
+    const mod = register(${moduleId});
+    const AlertClass = mod && mod.default;
+    if (!AlertClass || typeof AlertClass.alert !== 'function') return { ok: false, reason: 'Alert 模块缺少 alert()' };
+    const source = String(AlertClass.alert);
+    if (!/^alert\\([^)]*\\)\\s*\\{\\s*\\}$/.test(source)) {
+      return { ok: false, reason: 'Alert.alert 已有实现，需确认是否仍需要垫片：' + source.slice(0, 80) };
+    }
+    AlertClass.alert = function (title, message, buttons) {
+      const previous = document.getElementById('viet-test-alert');
+      if (previous) previous.remove();
+      const overlay = document.createElement('div');
+      overlay.id = 'viet-test-alert';
+      overlay.setAttribute('role', 'dialog');
+      overlay.style.cssText = 'position:fixed;inset:0;z-index:2147483647;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;';
+      const panel = document.createElement('div');
+      panel.style.cssText = 'background:#fff;padding:16px;border-radius:12px;max-width:320px;display:flex;flex-direction:column;gap:8px;';
+      const titleNode = document.createElement('div');
+      titleNode.textContent = String(title ?? '');
+      const messageNode = document.createElement('div');
+      messageNode.textContent = String(message ?? '');
+      panel.append(titleNode, messageNode);
+      const list = Array.isArray(buttons) && buttons.length > 0 ? buttons : [{ text: '好' }];
+      for (const button of list) {
+        const node = document.createElement('button');
+        node.type = 'button';
+        node.textContent = String(button && button.text != null ? button.text : '');
+        node.addEventListener('click', () => {
+          overlay.remove();
+          if (button && typeof button.onPress === 'function') button.onPress();
+        });
+        panel.append(node);
+      }
+      overlay.append(panel);
+      document.body.append(overlay);
+    };
+    return { ok: true };
+  })()`);
+}
+
 async function main() {
   const dataDir = tempDir('smoke-mobile-web');
   const chromeDir = tempDir('smoke-mobile-web-chrome');
@@ -204,6 +267,69 @@ async function main() {
       return `${firstLesson.id}`;
     });
 
+    await check('练习 tab 渲染题型入口、答题小抄与高频词预览', async () => {
+      await clickTab(page, '练习');
+      await page.waitFor('document.body.innerText.includes("掌握得怎么样？换个方式检验一下。")', { label: '练习页渲染', timeoutMs: 15_000 });
+      const text = await page.text();
+      const kinds = [
+        ['听词选义', Math.min(8, content.vocab.length)],
+        ['听句选中文', Math.min(8, content.sentences.length)],
+        ['五句听写', Math.min(5, content.sentences.length)],
+        ['补声调', Math.min(8, content.vocab.length)],
+        ['中译越', Math.min(8, content.sentences.length)],
+      ];
+      for (const [title, count] of kinds) {
+        assert.ok(text.includes(title), `练习页应显示题型「${title}」`);
+        assert.ok(text.includes(`${count} 题`), `题型「${title}」应显示 ${count} 题`);
+      }
+      assert.ok(text.includes('答题小抄'), '练习页应显示答题小抄');
+      assert.ok(text.includes('输入越南语时，可以不带声调，如「xin chao」也能判对。'), '答题小抄应说明可省略声调');
+      assert.ok(text.includes('高频词抢先练'), '练习页应显示高频词抢先练');
+      const previewWords = content.vocab.slice(0, 5);
+      for (const item of previewWords) {
+        assert.ok(text.includes(item.vi), `高频词预览应显示「${item.vi}」`);
+        assert.ok(text.includes(item.zh), `高频词预览应显示释义「${item.zh}」`);
+      }
+      return `5 类题型 / 高频词 ${previewWords.length} 条`;
+    });
+
+    await check('音频：播放按钮存在、点击进入播放态，音频 URL 由接口真实返回且可访问', async () => {
+      const AUDIO_LABEL = '[aria-label="播放越南语发音"]';
+      const PLAYING_BG = 'rgb(201, 79, 31)';
+      const buttonCount = await page.count(AUDIO_LABEL);
+      assert.ok(buttonCount >= 5, `练习页高频词预览应至少有 5 个播放按钮，实际 ${buttonCount}`);
+      const before = await page.evaluate(`getComputedStyle(document.querySelector(${JSON.stringify(AUDIO_LABEL)})).backgroundColor`);
+      assert.notEqual(before, PLAYING_BG, '点击前播放按钮不应处于播放态');
+      await page.evaluate(`document.querySelector(${JSON.stringify(AUDIO_LABEL)}).click()`);
+      await page.waitFor(
+        `(() => { const el = document.querySelector(${JSON.stringify(AUDIO_LABEL)}); return el && getComputedStyle(el).backgroundColor === ${JSON.stringify(PLAYING_BG)}; })()`,
+        { label: '播放按钮进入播放态', timeoutMs: 10_000 },
+      );
+
+      // 不依赖真实发声（无头 Chrome 没有声卡）：只断言接口真的给出音频 URL，且 URL 能取到音频字节。
+      const loginResponse = await fetch(`${mobileBase}/api/v1/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username: 'smoke_mobile_web', password: USER_PASSWORD }),
+      });
+      assert.equal(loginResponse.status, 200, '音频断言用的独立登录应成功');
+      const session = await loginResponse.json();
+      const authHeaders = { Authorization: `Bearer ${session.accessToken}` };
+      const indexResponse = await fetch(`${mobileBase}/api/v1/audio/index`, { headers: authHeaders });
+      assert.equal(indexResponse.status, 200, '音频索引接口应返回 200');
+      const { index } = await indexResponse.json();
+      const entries = Object.entries(index ?? {});
+      assert.ok(entries.length > 0, '音频索引不应为空');
+      const [text, voices] = entries[0];
+      const audioPath = voices?.female ?? voices?.male ?? Object.values(voices ?? {})[0];
+      assert.ok(typeof audioPath === 'string' && audioPath.startsWith('/api/v1/audio/'), `音频索引应给出 /api/v1/audio/ 路径，实际 ${audioPath}`);
+      const audioResponse = await fetch(`${mobileBase}${audioPath}`, { headers: authHeaders });
+      assert.equal(audioResponse.status, 200, `音频地址 ${audioPath} 应可访问`);
+      const bytes = (await audioResponse.arrayBuffer()).byteLength;
+      assert.ok(bytes > 1000, `音频字节应大于 1000，实际 ${bytes}`);
+      return `${buttonCount} 个播放按钮 / ${text} → ${bytes} 字节`;
+    });
+
     await check('复习页渲染卡片、翻面并评分后剩余数量减少', async () => {
       await clickTab(page, '复习');
       await page.waitFor('document.body.innerText.includes("剩 20 张")', { label: '复习页渲染', timeoutMs: 15_000 });
@@ -227,6 +353,45 @@ async function main() {
       assert.ok(text.includes('已完成课次') && text.includes('今日待复习') && text.includes('平均正确率'), '我的页应显示统计项');
       assert.ok(text.includes(firstUnit.title), '我的页应显示单元进度列表');
       return '@smoke_mobile_web';
+    });
+
+    await check('退出登录：确认弹窗后回到登录页，本地会话清除且 refreshToken 被吊销', async () => {
+      const alertModuleId = findAlertModuleId(exportDir);
+      const dialog = await installAlertDialog(page, alertModuleId);
+      assert.equal(dialog.ok, true, `Alert 弹窗垫片安装失败：${dialog.reason ?? '未知原因'}`);
+
+      const stored = await page.evaluate("window.localStorage.getItem('viet.mobile.session')");
+      assert.ok(typeof stored === 'string' && stored.length > 0, '登录后本地应存有会话');
+      const refreshToken = JSON.parse(stored).refreshToken;
+      assert.ok(typeof refreshToken === 'string' && refreshToken.length > 0, '本地会话应包含 refreshToken');
+
+      await clickByText(page, '退出', { exact: true });
+      await page.waitFor("!!document.querySelector('#viet-test-alert')", { label: '退出登录确认弹窗', timeoutMs: 10_000 });
+      const dialogText = await page.evaluate("document.querySelector('#viet-test-alert').innerText");
+      assert.ok(dialogText.includes('退出登录'), '确认弹窗应显示标题「退出登录」');
+      assert.ok(dialogText.includes('退出后本地会话将被清除。'), '确认弹窗应说明退出会清除本地会话');
+      const confirmed = await page.evaluate(`(() => {
+        const button = [...document.querySelectorAll('#viet-test-alert button')].find((node) => node.textContent === '退出');
+        if (!button) return false;
+        button.click();
+        return true;
+      })()`);
+      assert.equal(confirmed, true, '确认弹窗应有「退出」按钮');
+
+      await page.waitFor('document.body.innerText.includes("欢迎回来")', { label: '退出后回到登录页', timeoutMs: 15_000 });
+      const afterLogout = await page.evaluate("window.localStorage.getItem('viet.mobile.session')");
+      assert.equal(afterLogout, null, '退出后本地会话应被清除');
+
+      const refreshResponse = await fetch(`${mobileBase}/api/v1/auth/refresh`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ refreshToken }),
+      });
+      const refreshPayload = await refreshResponse.json();
+      assert.equal(refreshResponse.status, 401, '退出后旧 refreshToken 应无法刷新');
+      const code = refreshPayload?.error?.code;
+      assert.ok(['invalid_refresh_token', 'token_reused'].includes(code), `旧 refreshToken 应返回 invalid_refresh_token/token_reused，实际 ${code}`);
+      return `回到登录页 / refresh 返回 ${code}`;
     });
 
     console.log('移动端页面 smoke 通过');

@@ -37,8 +37,8 @@
 
 功能地图中已没有标记 `自动验证：无` 的功能页。以下是页面内尚未覆盖的细项，按优先级排列：
 
-1. **移动端练习 tab 与退出登录**（`mobile-learning.md`）：`node scripts/smoke-mobile-web.mjs` 覆盖了登录/注册、首页、学习地图、课次、复习、我的；练习 tab 页面渲染、退出登录（RN Web 上 `Alert.alert` 确认按钮无法用 DOM 点击驱动）尚未断言。
-2. **音频播放与真实语音**：所有页面 smoke 只断言音频按钮/索引/字节，不验证真实发声（无头 Chrome 无语音设备）。
+1. **音频真实发声与真实麦克风录音**：所有页面 smoke 只断言音频播放按钮存在/进入播放态、音频索引与字节可访问，不验证真实发声，也不驱动麦克风录音（无头 Chrome 无语音设备）。
+2. **RN Web 的 `Alert.alert` 空实现**：移动端 web 导出里「退出登录 / 重置全部学习进度」无法弹窗，`smoke-mobile-web.mjs` 用 DOM 弹窗垫片驱动确认按钮完成退出登录断言；原生 iOS/Android 不受影响，web 导出仅用于验证。
 3. **Web 练习「补全声调」判分行为**：`apps/web/src/lib/quiz.ts` 的 `checkAnswer` 忽略 `toneless` 模式（严格比对含声调），与移动端练习页文案「可以不带声调」不一致；如产品决定要宽松判分，需要改代码并同步测试与文档。
 4. **其他页面的视觉/响应式与浏览器兼容**：当前只覆盖 Chromium 无头渲染。
 
@@ -48,6 +48,6 @@
 - `node scripts/control-viet.mjs doctor`：检查依赖、端口占用、构建产物新鲜度。
 - `node scripts/control-viet.mjs smoke runtime` / `node scripts/control-viet.mjs smoke web`：单独跑某个 smoke 组。
 - `node scripts/smoke-pages.mjs [practice|vocabulary|lesson-practice|pronunciation]`：无头 Chrome 交互式页面断言（`/practice`、`/vocabulary`、课次练习、`/pronunciation`）。
-- `node scripts/smoke-mobile-web.mjs`：Expo web 导出 + 无头 Chrome 驱动移动端页面（登录 → 注册 → 首页 → 学习地图 → 课次 → 复习 → 我的）。
+- `node scripts/smoke-mobile-web.mjs`：Expo web 导出 + 无头 Chrome 驱动移动端页面（登录 → 注册 → 首页 → 学习地图 → 课次 → 练习/音频 → 复习 → 我的 → 退出登录）。
 - `node scripts/control-viet.mjs db`：只读数据库体检（`scripts/check-db.mjs`）。
 - `node scripts/preflight.mjs`：部署前生产配置检查。

@@ -32,13 +32,16 @@ Expo 客户端的学习主流程：登录/注册 → 首页继续学习与今日
   - 首页发音热身回归：显示 `发音热身 · ngang 平声` 与 `tone.example.vi` / `tone.example.zh`（如 `ba` / `(三 / 爸爸)`），且页面不含兜底文案 `Xin chào`；
   - 学习 tab：学习地图显示 `第 1 站`、单元标题、课次标题与 `进行中`；
   - 点课次进入课次页：显示 `本课目标`、`听对话`/`语法贴士`、`本课新词`；
+  - 练习 tab：显示 `掌握得怎么样？换个方式检验一下。`、5 类题型（`听词选义` / `听句选中文` / `五句听写` / `补声调` / `中译越`）及各自 `N 题`（对照 `/api/content` 的词/句数量算出的 `Math.min(8|5, …)`）、`答题小抄`（`输入越南语时，可以不带声调，如「xin chao」也能判对。`）、`高频词抢先练` 与前 5 个词条的越南语/中文；
+  - 音频：练习页存在播放按钮（`[aria-label="播放越南语发音"]`，≥5 个），点击首个按钮后进入播放态（背景色变为 `rgb(201, 79, 31)`）；另用独立登录拿 access token 请求 `/api/v1/audio/index` 取首个音频路径，再取音频字节断言 200 且 >1000 字节——不断言真实发声（无头 Chrome 没有声卡）；
   - 复习 tab：`剩 20 张` 卡片，点卡片翻面出现 `释义` / `记得住吗？`，点「记住了」后变为 `剩 19 张`；
-  - 我的 tab：显示 `@smoke_mobile_web`、`按单元进度` 与 `已完成课次` / `今日待复习` / `平均正确率` 统计。
+  - 我的 tab：显示 `@smoke_mobile_web`、`按单元进度` 与 `已完成课次` / `今日待复习` / `平均正确率` 统计；
+  - 退出登录：点我的页「退出」→ 确认弹窗（标题 `退出登录`、文案 `退出后本地会话将被清除。`）→ 点弹窗「退出」→ 回到登录页（`欢迎回来`），`localStorage` 的 `viet.mobile.session` 被清除，旧 refreshToken 调 `/api/v1/auth/refresh` 返回 401（`token_reused` / `invalid_refresh_token`）。
 - `npm run typecheck -w @viet/mobile` — 移动端 TypeScript 类型检查。
 - `npm test -w @viet/mobile-contracts` — 复习卡评分与排序纯函数（`gradeReviewCard` / `orderReviewItems`）。
 - `node scripts/smoke-runtime.mjs` — 移动端 API 段（注册、内容、进度、音频、refresh 轮换）覆盖 App 依赖的后端契约。
 - `apps/mobile/app/(tabs)/learn.tsx` 节点坐标由 `apps/web/src/lib/mapPositions.test.mjs` 同源逻辑覆盖（纯函数）。
-- 页面内尚未断言的细项：练习 tab 页面渲染、退出登录（RN Web 上 `Alert.alert` 的确认按钮无法用 DOM 点击驱动）、音频播放、真实麦克风录音。
+- 页面内尚未断言的细项：真实麦克风录音、音频真实发声（无头 Chrome 无语音设备，只断言播放按钮状态与音频 URL/字节）。
 - `bash scripts/verify.sh` — 完整验证入口（包含以上全部）。
 
 ## 坑
@@ -50,3 +53,5 @@ Expo 客户端的学习主流程：登录/注册 → 首页继续学习与今日
 - 移动端首页声调示例字段是 `example.vi` / `example.zh`，不是 `vi` / `zh`。
 - 移动端页面 smoke 依赖 Expo web 导出：`expo export --platform web` 需要 `--clear` 才会读取新的 `EXPO_PUBLIC_API_URL`（Metro 缓存会沿用旧内联值）；导出产物写到临时目录，不进仓库。
 - RN Web 把 `TextInput` 渲染成 `<input>`（可用 placeholder 选择），`Pressable` 渲染成可点击 `div`，tab 栏用 `role="tab"`；输入必须走原生 setter + `input` 事件，直接改 `value` React 不感知。
+- RN Web 的 `Alert.alert` 是空实现（`class Alert { static alert() {} }`）：在 web 导出里点「退出登录 / 重置全部学习进度」不会弹窗也不会执行 `onPress`。`scripts/smoke-mobile-web.mjs` 在导出产物里定位 Alert 模块（Metro 的 `globalThis.__r(moduleId)`），确认是空壳后把 `Alert.alert` 换成 DOM 弹窗垫片，才能点到确认按钮；垫片只在 smoke 脚本里，不改 App 代码。若升级 react-native-web 后垫片报「Alert.alert 已有实现」，说明 RN Web 开始支持 Alert，需要重新确认断言方式。
+- 移动端 web 上音频由 `expo-audio` 的 `AudioPlayerWeb` 用 `new Audio(url)` 播放，不会产生 DOM `<audio>` 元素；页面级只能断言播放按钮（`aria-label`）与点击后的播放态（背景色 `rgb(201, 79, 31)`）。`accessibilityState.selected` 在 RN Web 0.21 不会映射成 `aria-selected`，不要用它做断言。

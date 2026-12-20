@@ -320,3 +320,13 @@ harness 报红能力验证（均为临时改动，已还原）：
 - 新增一致性检查 `scripts/check-db-schema.mjs`：重新生成并与仓库文件逐行比对，不一致时报红并打印重新生成命令 `node scripts/gen-db-types.mjs` 与首个差异行；`scripts/check-db-schema.test.mjs`（4 项）先写反例测试证明能报红（模块不存在 → 红；实现后覆盖「一致通过 / schema 加列未重新生成报红 / 类型文件缺失报红 / 幂等」）。
 - `scripts/verify.sh` 在结构检查后新增 `db schema types check` 步骤；`AGENTS.md` 写清生成命令、派生规则与改表流程。
 - 实测：`bash scripts/verify.sh` 退出码 0（VERIFY PASSED），单测 14+11+12+3+8+41=89 通过，结构检查 11 条规则 127 文件 0 违例。
+
+
+### U23 补齐移动端验证缺口（练习 tab / 退出登录 / 音频）
+
+- `scripts/smoke-mobile-web.mjs` 新增 3 项断言：
+  - **练习 tab**：`掌握得怎么样？换个方式检验一下。`、5 类题型与各自 `N 题`（对照 `/api/content` 的 `vocab` / `sentences` 数量算出 `Math.min(8, vocab)` / `Math.min(8, sentences)` / `Math.min(5, sentences)`）、`答题小抄`、`高频词抢先练` 与前 5 个词条的越南语/中文。
+  - **音频**：断言播放按钮（`[aria-label="播放越南语发音"]`）≥5 个；点击首个按钮后进入播放态（`getComputedStyle().backgroundColor === 'rgb(201, 79, 31)'`，即 `colors.orangeDeep`）——RN Web 0.21 不把 `accessibilityState.selected` 映射成 `aria-selected`，所以用背景色判断。再用独立账号登录拿 access token，请求 `/api/v1/audio/index` 取首个音频路径并取音频字节（200，>1000 字节）。不断言真实发声（无头 Chrome 无声卡）。
+  - **退出登录**：RN Web 的 `Alert.alert` 是空实现（`class Alert { static alert() {} }`），红测试先证实不装垫片时点「退出」无弹窗、等待 `欢迎回来` 超时。垫片做法：从导出产物里定位 Alert 模块 ID（`globalThis.__r(458)`），确认 `String(Alert.alert)` 是空壳后替换为 DOM 弹窗（渲染标题/正文/按钮，点击按钮调 `button.onPress`），再断言：弹窗标题 `退出登录`、文案 `退出后本地会话将被清除。` → 点「退出」→ 回到登录页（`欢迎回来`）→ `localStorage` 的 `viet.mobile.session` 为 null → 旧 refreshToken 调 `/api/v1/auth/refresh` 返回 401 `token_reused`。
+- 红绿证据：临时去掉垫片运行 `node scripts/smoke-mobile-web.mjs`，练习 tab 与音频断言通过、退出登录报 `等待超时（退出登录确认弹窗）`（EXIT=1）；恢复垫片后 9 项全过（EXIT=0）。
+- 文档：`docs/feature-map/mobile-learning.md` 补充三项断言与 RN Web Alert/音频 DOM 的坑；`docs/feature-map/README.md` 待验证清单更新为「真实发声与真实麦克风录音」「RN Web Alert 空实现」。
