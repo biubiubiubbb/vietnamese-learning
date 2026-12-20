@@ -1,7 +1,7 @@
-import { DatabaseSync } from 'node:sqlite';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createDbClient } from '@viet/shared/server/db';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 // 容器部署（如 Railway）时通过 DATA_DIR 指向挂载的持久卷
@@ -10,21 +10,9 @@ fs.mkdirSync(DATA_DIR, { recursive: true });
 
 export const ROOT_DIR = ROOT;
 export const DATA_DIR_PATH = DATA_DIR;
-type DbResult = { changes: number };
-type DbStatement = {
-  run(...params: unknown[]): DbResult;
-  get<T = unknown>(...params: unknown[]): T | undefined;
-  all<T = unknown>(...params: unknown[]): T[];
-};
-type DbClient = {
-  prepare(sql: string): DbStatement;
-  exec(sql: string): void;
-};
-
-const rawDb = new DatabaseSync(path.join(DATA_DIR, 'app.db'));
 
 /** 查询结果默认返回 unknown，读取后必须经 rows.ts 解析为目标行类型。 */
-export const db = rawDb as unknown as DbClient;
+export const db = createDbClient(path.join(DATA_DIR, 'app.db'));
 
 db.exec(`
   PRAGMA journal_mode = WAL;
@@ -179,7 +167,3 @@ db.exec(`
   CREATE INDEX IF NOT EXISTS idx_user_scores_user ON user_scores (user_id);
   CREATE INDEX IF NOT EXISTS idx_user_cards_user ON user_cards (user_id, kind, due);
 `);
-
-export function now(): number {
-  return Date.now();
-}

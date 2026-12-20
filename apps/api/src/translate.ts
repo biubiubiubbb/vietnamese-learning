@@ -1,6 +1,7 @@
 import express from 'express';
 import type { Request, Response } from 'express';
-import { db, now } from './db';
+import { now } from '@viet/shared/server/db';
+import { db } from './db';
 import { parseDictRow, parseTranslateCacheRow } from './rows';
 
 export const translateRouter = express.Router();

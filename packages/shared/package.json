@@ -12,6 +12,7 @@
     "./pronunciation": "./src/pronunciation.ts",
     "./leitner": "./src/leitner.ts",
     "./server/password": "./src/server/password.ts",
+    "./server/db": "./src/server/db.ts",
     "./styles/global.css": "./styles/global.css"
   },
   "scripts": {

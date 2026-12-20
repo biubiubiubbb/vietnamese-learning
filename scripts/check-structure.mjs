@@ -254,6 +254,36 @@ const RULES = [
     },
   },
   {
+    id: 'shared-utils-single-source',
+    description: 'DbClient/DbStatement、createDbClient、now、jsonParse 这类共享工具只允许在 packages/shared 定义，其余包不得重复实现或直接 new DatabaseSync',
+    check({ files }) {
+      const violations = [];
+      const patterns = [
+        /\bfunction\s+(?:now|jsonParse|createDbClient)\b/,
+        /\b(?:const|let)\s+(?:now|jsonParse|createDbClient)\s*(?::[^=]+)?=\s*(?:async\s*)?(?:\([^)]*\)|[A-Za-z_$][\w$]*)\s*=>/,
+        /\b(?:type|interface)\s+Db(?:Client|Statement)\b/,
+        /\bnew\s+DatabaseSync\b/,
+      ];
+      for (const file of files) {
+        if (file.path.startsWith('packages/shared/')) continue;
+        if (file.path.endsWith('.test.ts') || file.path.endsWith('.test.mjs')) continue;
+        for (const pattern of patterns) {
+          const match = pattern.exec(file.text);
+          if (match) {
+            violations.push({
+              rule: this.id,
+              file: file.path,
+              line: lineOf(file.text, match.index ?? 0),
+              message: `发现重复的共享工具实现「${match[0].trim()}」，请改为从 @viet/shared/server/db 导入`,
+            });
+            break;
+          }
+        }
+      }
+      return violations;
+    },
+  },
+  {
     id: 'app-import-boundaries',
     description: '各 app 只允许依赖约定的 @viet/* 包，禁止跨 app 相对导入',
     check({ files }) {

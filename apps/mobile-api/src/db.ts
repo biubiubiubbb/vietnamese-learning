@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { DatabaseSync } from 'node:sqlite';
+import { createDbClient } from '@viet/shared/server/db';
 
 /**
  * 数据库路径解析（优先级）：
@@ -20,21 +20,8 @@ function resolveDbPath(): string {
 export const DB_PATH = resolveDbPath();
 fs.mkdirSync(path.dirname(DB_PATH), { recursive: true });
 
-type DbResult = { changes: number; lastInsertRowid: number | bigint };
-type DbStatement = {
-  run(...params: unknown[]): DbResult;
-  get<T = unknown>(...params: unknown[]): T | undefined;
-  all<T = unknown>(...params: unknown[]): T[];
-};
-type DbClient = {
-  prepare(sql: string): DbStatement;
-  exec(sql: string): void;
-};
-
-const rawDb = new DatabaseSync(DB_PATH);
-
 /** 查询结果默认返回 unknown，读取后必须经 rows.ts 解析为目标行类型。 */
-export const db = rawDb as unknown as DbClient;
+export const db = createDbClient(DB_PATH);
 
 db.exec(`
   PRAGMA journal_mode = WAL;
@@ -93,7 +80,3 @@ db.exec(`
   );
   CREATE INDEX IF NOT EXISTS idx_mobile_cards_user_due ON mobile_cards (user_id, kind, due_at);
 `);
-
-export function now(): number {
-  return Date.now();
-}

@@ -8,7 +8,8 @@ import type {
   ReviewKind,
 } from '@viet/mobile-contracts/types';
 import { leitnerDueAt, nextLeitnerBox } from '@viet/shared/leitner';
-import { db, now } from '../db.js';
+import { now } from '@viet/shared/server/db';
+import { db } from '../db.js';
 import {
   oneOf,
   parseMobileCardBoxRow,

@@ -1,7 +1,8 @@
 import crypto from 'node:crypto';
 import type { NextFunction, Request, Response } from 'express';
 import { hashPassword, verifyPassword } from '@viet/shared/server/password';
-import { db, now } from './db';
+import { now } from '@viet/shared/server/db';
+import { db } from './db';
 import { countOf, parseAdminSessionRow, parseAdminUserRow } from './rows';
 
 const SESSION_COOKIE = 'admin_session';

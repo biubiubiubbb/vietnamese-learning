@@ -4,7 +4,8 @@ import cors from 'cors';
 import express from 'express';
 import type { NextFunction, Request, Response } from 'express';
 import multer from 'multer';
-import { db, now, DATA_DIR_PATH } from './db';
+import { now } from '@viet/shared/server/db';
+import { db, DATA_DIR_PATH } from './db';
 import {
   CHUNK_ROLES,
   LEVELS,

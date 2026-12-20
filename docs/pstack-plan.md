@@ -216,3 +216,12 @@ harness 报红能力验证（均为临时改动，已还原）：
 - 调用方迁移：`apps/api/src/auth.ts`、`apps/api/src/accounts.ts`、`apps/mobile-api/src/modules/auth.ts` 改为从 `@viet/shared/server/password` 导入；两处本地 `hashPassword` / `verifyPassword` 实现删除，不留兼容转出口。
 - 结构检查新增 `password-hash-single-source`：`packages/shared/` 之外出现 `hashPassword` / `verifyPassword` 定义、`scryptSync` 或 `scrypt$` 字面量即报红；`packages-stay-pure` 允许 `packages/shared/src/server/` 引用 `node:` 内置模块，前端共享模块仍禁止。
 - 测试：`packages/shared/src/server/password.test.ts` 5 项覆盖新格式写入与校验、两种旧格式校验、错误密码拒绝、畸形哈希边界失败、两处旧实现已删除且改为导入共享模块；`grep -rn "function hashPassword\|function verifyPassword\|scryptSync" apps packages --include="*.ts" --include="*.tsx"`（排除 shared/node_modules/dist）退出码 1（0 命中）。
+
+### U12 DbClient / jsonParse / now 收敛
+
+- 唯一实现：`packages/shared/src/server/db.ts`（`@viet/shared/server/db`）：`DbResult`、`DbStatement`、`DbClient` 类型、`createDbClient(path)`（内部 `new DatabaseSync(path)` 并以 `unknown` 断言为 `DbClient`，查询结果保持 `unknown`）与 `now()`。
+- `jsonParse`：经核查 U7 引入 `rows.ts` 解析器时已从 api 与 mobile-api 两处删除，当前全仓 0 处定义/引用；结构规则仍拦截其重新出现。
+- `apps/api/src/db.ts` 与 `apps/mobile-api/src/db.ts` 删除本地 `DbResult`/`DbStatement`/`DbClient` 类型、`new DatabaseSync` 与本地 `now`，只保留各自的路径解析、建表 SQL 和 `db = createDbClient(...)`。
+- 调用方改引用：api 的 `seed.ts`、`audio.ts`、`accounts.ts`、`translate.ts`、`index.ts`、`auth.ts` 与 mobile-api 的 `modules/auth.ts`、`modules/progress.ts` 改为从 `@viet/shared/server/db` 导入 `now`；`rows.ts` 边界解析与抛错语义未改动。
+- 结构检查新增 `shared-utils-single-source`：`packages/shared/` 之外出现 `now` / `jsonParse` / `createDbClient` 函数定义、`DbClient` / `DbStatement` 类型声明或 `new DatabaseSync` 即报红。
+- 测试：`packages/shared/src/server/db.test.ts` 验证 `createDbClient(':memory:')` 的 `exec` / `prepare` / `run` / `get` / `all` 与 `now()` 返回值；先写反例测试证明规则报红，再实现转绿。

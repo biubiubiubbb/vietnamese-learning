@@ -211,6 +211,24 @@ test("packages-stay-pure 只允许 packages/shared/src/server 引用 node: 内�
   });
 });
 
+test("shared-utils-single-source 拦截在共享包之外定义 DbClient/now/jsonParse 与直接 new DatabaseSync", () => {
+  withRepo({
+    "apps/api/src/db.ts": "type DbClient = { prepare(sql: string): unknown };\nexport const db = new DatabaseSync('x') as unknown as DbClient;\n",
+    "apps/mobile-api/src/db.ts": "export function now(): number { return Date.now(); }\n",
+    "apps/mobile-api/src/util.ts": "export function jsonParse(text: string) { return JSON.parse(text); }\n",
+    "apps/web/src/util.ts": "export const now = () => Date.now();\n",
+    "packages/shared/src/server/db.ts": "export interface DbClient { prepare(sql: string): unknown }\nexport function now(): number { return Date.now(); }\nexport function jsonParse(text: string) { return JSON.parse(text); }\nexport function createDbClient() { return new DatabaseSync('x'); }\n",
+  }, (dir) => {
+    const violations = violationsOf(dir, "shared-utils-single-source");
+    assert.deepEqual(violations.map((item) => item.file).sort(), [
+      "apps/api/src/db.ts",
+      "apps/mobile-api/src/db.ts",
+      "apps/mobile-api/src/util.ts",
+      "apps/web/src/util.ts",
+    ]);
+  });
+});
+
 test('web-content-reexport-only 只允许再导出，live.ts 例外', () => {
   withRepo({
     'apps/web/src/content/vocab.ts': "export * from '@viet/shared/vocab';\nexport const extra = 1;\n",

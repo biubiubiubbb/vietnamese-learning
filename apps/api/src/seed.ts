@@ -5,7 +5,8 @@ import { LESSONS, UNITS } from '@viet/shared/curriculum';
 import { SENTENCES } from '@viet/shared/sentences';
 import { VOCAB } from '@viet/shared/vocab';
 import type { Lesson, PronunciationData, Sentence, Unit, VocabItem } from '@viet/shared';
-import { db, now, ROOT_DIR } from './db';
+import { now } from '@viet/shared/server/db';
+import { db, ROOT_DIR } from './db';
 import { countOf } from './rows';
 
 const AUDIO_DIR = process.env.AUDIO_SOURCE_DIR

@@ -3,7 +3,8 @@ import { Router } from 'express';
 import type { NextFunction, Request, Response } from 'express';
 import { leitnerDueAt, nextLeitnerBox } from '@viet/shared/leitner';
 import { hashPassword, verifyPassword } from '@viet/shared/server/password';
-import { db, now } from './db';
+import { now } from '@viet/shared/server/db';
+import { db } from './db';
 import { getConfig } from './contentDb';
 import { cookieAttrs, parseCookies } from './auth';
 import {

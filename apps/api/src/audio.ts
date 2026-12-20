@@ -1,4 +1,5 @@
-import { db, now } from './db';
+import { now } from '@viet/shared/server/db';
+import { db } from './db';
 import { collectReadableTextMeta, collectReadableTexts, type AudioTextType } from './contentDb';
 import {
   parseAudioAssetRow,

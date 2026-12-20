@@ -9,7 +9,8 @@ import {
   REFRESH_LIMIT_PER_HOUR,
   REGISTER_LIMIT_PER_HOUR,
 } from '../config.js';
-import { db, now } from '../db.js';
+import { now } from '@viet/shared/server/db';
+import { db } from '../db.js';
 import { signAccessToken } from '../jwt.js';
 import { requireAuth } from '../middleware/bearer.js';
 import { createIpRateLimiter, type RateLimitDecision } from '../middleware/rateLimit.js';
