@@ -90,6 +90,7 @@ async function dumpDom(chrome, url, profileDir) {
     [
       '--headless=new',
       '--disable-gpu',
+      ...(process.env.CI ? ['--no-sandbox'] : []),
       '--no-first-run',
       '--no-default-browser-check',
       `--user-data-dir=${profileDir}`,
