@@ -4,6 +4,23 @@ import type { NextFunction, Request, Response } from 'express';
 import { db, now } from './db';
 import { getConfig } from './contentDb';
 import { cookieAttrs, hashPassword, parseCookies, verifyPassword } from './auth';
+import {
+  countOf,
+  parseCardBoxRow,
+  parseCardRow,
+  parseCardSummaryRow,
+  parseCompletionRow,
+  parseCompletionWithTimeRow,
+  parseLessonMetaRow,
+  parsePublicUserRow,
+  parseScoreRow,
+  parseUnitLessonCountRow,
+  parseUserRow,
+  parseUserSessionRow,
+  type LessonMetaRow,
+  type PublicUserRow,
+  type UserRow,
+} from './rows';
 
 const USER_COOKIE = 'user_session';
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -11,18 +28,6 @@ const BOX_DAYS = [0, 1, 2, 4, 7, 15];
 const LOCK_AFTER_FAILURES = 5;
 const LOCK_MS = 15 * 60 * 1000;
 const REGISTER_LIMIT = 10;
-
-interface UserRow {
-  id: number;
-  username: string;
-  password_hash: string;
-  status: 'normal' | 'disabled';
-  created_at: number;
-  last_login_at: number | null;
-  last_study_at: number | null;
-  failed_attempts: number;
-  locked_until: number | null;
-}
 
 type AuthedRequest = Request & { user?: UserRow };
 
@@ -49,7 +54,7 @@ function passwordError(password: string) {
   return ok ? null : '密码需 8–64 位，且同时包含字母和数字';
 }
 
-function publicUser(user: UserRow) {
+function publicUser(user: PublicUserRow) {
   return {
     id: user.id,
     username: user.username,
@@ -61,13 +66,13 @@ function publicUser(user: UserRow) {
 }
 
 function findUserByUsername(username: string): UserRow | undefined {
-  return db.prepare('SELECT * FROM users WHERE username = ? COLLATE NOCASE').get(username) as
-    | UserRow
-    | undefined;
+  const raw = db.prepare('SELECT * FROM users WHERE username = ? COLLATE NOCASE').get(username);
+  return raw === undefined ? undefined : parseUserRow(raw);
 }
 
 function findUserById(id: number): UserRow | undefined {
-  return db.prepare('SELECT * FROM users WHERE id = ?').get(id) as UserRow | undefined;
+  const raw = db.prepare('SELECT * FROM users WHERE id = ?').get(id);
+  return raw === undefined ? undefined : parseUserRow(raw);
 }
 
 /* ---------- 会话 ---------- */
@@ -97,11 +102,13 @@ function dropCurrentSession(req: Request) {
 function getSessionUser(req: Request): UserRow | null {
   const token = sessionToken(req);
   if (!token) return null;
-  const session = db
+  const raw = db
     .prepare('SELECT user_id, expires_at FROM user_sessions WHERE token = ?')
-    .get(token) as { user_id: number; expires_at: number } | undefined;
-  if (!session || session.expires_at <= now()) {
-    if (session) db.prepare('DELETE FROM user_sessions WHERE token = ?').run(token);
+    .get(token);
+  if (raw === undefined) return null;
+  const session = parseUserSessionRow(raw);
+  if (session.expires_at <= now()) {
+    db.prepare('DELETE FROM user_sessions WHERE token = ?').run(token);
     return null;
   }
   return findUserById(session.user_id) ?? null;
@@ -219,7 +226,7 @@ accountRouter.post('/login', (req: Request, res: Response) => {
   createSession(res, user.id);
   db.prepare('UPDATE users SET failed_attempts = 0, locked_until = NULL, last_login_at = ? WHERE id = ?')
     .run(now(), user.id);
-  res.json({ user: publicUser({ ...user, last_login_at: now(), failed_attempts: 0, locked_until: null }) });
+  res.json({ user: publicUser({ ...user, last_login_at: now() }) });
 });
 
 accountRouter.post('/logout', (req: Request, res: Response) => {
@@ -237,13 +244,16 @@ accountRouter.get('/me', requireUser, (req: Request, res: Response) => {
 function readProgress(userId: number) {
   const completed = db
     .prepare('SELECT lesson_id FROM user_lesson_completions WHERE user_id = ?')
-    .all(userId) as Array<{ lesson_id: string }>;
+    .all(userId)
+    .map(parseCompletionRow);
   const scores = db
     .prepare('SELECT lesson_id, correct, total, at FROM user_scores WHERE user_id = ?')
-    .all(userId) as Array<{ lesson_id: string; correct: number; total: number; at: number }>;
+    .all(userId)
+    .map(parseScoreRow);
   const cards = db
     .prepare('SELECT kind, item_id, box, due FROM user_cards WHERE user_id = ?')
-    .all(userId) as Array<{ kind: string; item_id: string; box: number; due: number }>;
+    .all(userId)
+    .map(parseCardRow);
 
   const cardMap: Record<string, { box: number; due: number }> = {};
   const sentenceMap: Record<string, { box: number; due: number }> = {};
@@ -332,9 +342,10 @@ accountRouter.post('/progress/card', requireUser, (req: Request, res: Response) 
     fail(res, 404, '复习内容不存在或已被删除');
     return;
   }
-  const prev = db
+  const previousRaw = db
     .prepare('SELECT box FROM user_cards WHERE user_id = ? AND kind = ? AND item_id = ?')
-    .get(user.id, kind, itemId) as { box: number } | undefined;
+    .get(user.id, kind, itemId);
+  const prev = previousRaw === undefined ? undefined : parseCardBoxRow(previousRaw);
   const box = grade === 'good' ? Math.min((prev?.box ?? 0) + 1, 5) : 1;
   const due = now() + BOX_DAYS[box] * DAY_MS;
   db.prepare(
@@ -358,22 +369,13 @@ accountRouter.delete('/progress', requireUser, (req: Request, res: Response) => 
 function lessonMeta() {
   const rows = db
     .prepare(
-      `SELECT l.id, l.title, l.unit_id, l.sort_order, u.title AS unit_title, u.level,
-              u.sort_order AS unit_sort, u.id AS unit_id2
+      `SELECT l.id, l.title, l.unit_id, l.sort_order, u.title AS unit_title, u.level, u.sort_order AS unit_sort
        FROM lessons l LEFT JOIN units u ON u.id = l.unit_id
        WHERE l.deleted_at IS NULL`,
     )
-    .all() as Array<{
-    id: string;
-    title: string;
-    unit_id: string;
-    sort_order: number;
-    unit_title: string | null;
-    level: string | null;
-    unit_sort: number | null;
-    unit_id2: string | null;
-  }>;
-  return new Map(rows.map((row) => [row.id, row]));
+    .all()
+    .map(parseLessonMetaRow);
+  return new Map<string, LessonMetaRow>(rows.map((row) => [row.id, row]));
 }
 
 function unitsWithLessons() {
@@ -383,7 +385,8 @@ function unitsWithLessons() {
               (SELECT COUNT(*) FROM lessons l WHERE l.unit_id = u.id AND l.deleted_at IS NULL) AS total
        FROM units u WHERE u.deleted_at IS NULL ORDER BY u.level, u.sort_order`,
     )
-    .all() as Array<{ id: string; title: string; level: string; sort_order: number; total: number }>;
+    .all()
+    .map(parseUnitLessonCountRow);
 }
 
 function customerSummary(userId: number) {
@@ -395,19 +398,22 @@ function customerSummary(userId: number) {
 
   const completions = db
     .prepare('SELECT lesson_id, completed_at FROM user_lesson_completions WHERE user_id = ? ORDER BY completed_at DESC')
-    .all(userId) as Array<{ lesson_id: string; completed_at: number }>;
+    .all(userId)
+    .map(parseCompletionWithTimeRow);
   const completed = completions.filter((row) => lessons.has(row.lesson_id));
 
   const scores = db
     .prepare('SELECT lesson_id, correct, total, at FROM user_scores WHERE user_id = ? ORDER BY at DESC')
-    .all(userId) as Array<{ lesson_id: string; correct: number; total: number; at: number }>;
+    .all(userId)
+    .map(parseScoreRow);
   const validScores = scores.filter((row) => lessons.has(row.lesson_id));
   const scoreCorrect = validScores.reduce((sum, row) => sum + row.correct, 0);
   const scoreTotal = validScores.reduce((sum, row) => sum + row.total, 0);
 
   const cardRows = db
     .prepare('SELECT kind, box, due FROM user_cards WHERE user_id = ?')
-    .all(userId) as Array<{ kind: string; box: number; due: number }>;
+    .all(userId)
+    .map(parseCardSummaryRow);
   const cardSummary = (kind: 'vocab' | 'sentence') => {
     const rows = cardRows.filter((row) => row.kind === kind);
     const boxes = [0, 0, 0, 0, 0];
@@ -471,20 +477,29 @@ function customerSummary(userId: number) {
 }
 
 function customerListRow(userId: number) {
-  const completed = db
-    .prepare(
-      `SELECT COUNT(*) AS n FROM user_lesson_completions c
-       JOIN lessons l ON l.id = c.lesson_id AND l.deleted_at IS NULL
-       WHERE c.user_id = ?`,
-    )
-    .get(userId) as { n: number };
-  const dueVocab = db
-    .prepare("SELECT COUNT(*) AS n FROM user_cards WHERE user_id = ? AND kind = 'vocab' AND due <= ?")
-    .get(userId, now()) as { n: number };
-  const dueSentence = db
-    .prepare("SELECT COUNT(*) AS n FROM user_cards WHERE user_id = ? AND kind = 'sentence' AND due <= ?")
-    .get(userId, now()) as { n: number };
-  return { completed: completed.n, dueVocab: dueVocab.n, dueSentence: dueSentence.n };
+  const completed = countOf(
+    db
+      .prepare(
+        `SELECT COUNT(*) AS n FROM user_lesson_completions c
+         JOIN lessons l ON l.id = c.lesson_id AND l.deleted_at IS NULL
+         WHERE c.user_id = ?`,
+      )
+      .get(userId),
+    'count completed lessons',
+  );
+  const dueVocab = countOf(
+    db
+      .prepare("SELECT COUNT(*) AS n FROM user_cards WHERE user_id = ? AND kind = 'vocab' AND due <= ?")
+      .get(userId, now()),
+    'count due vocab cards',
+  );
+  const dueSentence = countOf(
+    db
+      .prepare("SELECT COUNT(*) AS n FROM user_cards WHERE user_id = ? AND kind = 'sentence' AND due <= ?")
+      .get(userId, now()),
+    'count due sentence cards',
+  );
+  return { completed, dueVocab, dueSentence };
 }
 
 export const adminCustomersRouter = Router();
@@ -507,8 +522,11 @@ adminCustomersRouter.get('/', (req: Request, res: Response) => {
   }
   const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
 
-  const total = (db.prepare(`SELECT COUNT(*) AS n FROM users u ${whereSql}`).get(...params) as { n: number }).n;
-  const totalLessons = (db.prepare('SELECT COUNT(*) AS n FROM lessons WHERE deleted_at IS NULL').get() as { n: number }).n;
+  const total = countOf(db.prepare(`SELECT COUNT(*) AS n FROM users u ${whereSql}`).get(...params), 'count users');
+  const totalLessons = countOf(
+    db.prepare('SELECT COUNT(*) AS n FROM lessons WHERE deleted_at IS NULL').get(),
+    'count lessons',
+  );
 
   const users = db
     .prepare(
@@ -517,7 +535,8 @@ adminCustomersRouter.get('/', (req: Request, res: Response) => {
        ORDER BY (last_study_at IS NULL), last_study_at DESC, created_at DESC
        LIMIT ? OFFSET ?`,
     )
-    .all(...params, pageSize, (page - 1) * pageSize) as UserRow[];
+    .all(...params, pageSize, (page - 1) * pageSize)
+    .map(parsePublicUserRow);
 
   res.json({
     users: users.map((user) => ({

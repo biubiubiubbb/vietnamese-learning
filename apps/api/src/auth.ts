@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import type { NextFunction, Request, Response } from 'express';
 import { db, now } from './db';
+import { countOf, parseAdminSessionRow, parseAdminUserRow } from './rows';
 
 const SESSION_COOKIE = 'admin_session';
 const SESSION_DAYS = 7;
@@ -24,7 +25,7 @@ export function cookieAttrs(maxAge: number) {
 }
 
 export function ensureAdminUser() {
-  const count = (db.prepare('SELECT COUNT(*) AS n FROM admin_users').get() as { n: number }).n;
+  const count = countOf(db.prepare('SELECT COUNT(*) AS n FROM admin_users').get(), 'count admin_users');
   if (count > 0) return;
   const username = process.env.ADMIN_USERNAME ?? 'admin';
   const passwordFromEnv = Boolean(process.env.ADMIN_PASSWORD);
@@ -65,10 +66,9 @@ export function createSession(res: Response) {
 export function getSession(req: Request) {
   const token = parseCookies(req.headers.cookie)[SESSION_COOKIE];
   if (!token) return null;
-  const row = db.prepare('SELECT token, expires_at FROM admin_sessions WHERE token = ?').get(token) as
-    | { token: string; expires_at: number }
-    | undefined;
-  if (!row) return null;
+  const raw = db.prepare('SELECT token, expires_at FROM admin_sessions WHERE token = ?').get(token);
+  if (raw === undefined) return null;
+  const row = parseAdminSessionRow(raw);
   if (row.expires_at <= now()) {
     db.prepare('DELETE FROM admin_sessions WHERE token = ?').run(token);
     return null;
@@ -88,9 +88,8 @@ export function login(req: Request, res: Response) {
     res.status(400).json({ error: '请输入账号和密码' });
     return;
   }
-  const user = db.prepare('SELECT * FROM admin_users WHERE username = ?').get(String(username)) as
-    | { username: string; password_hash: string }
-    | undefined;
+  const raw = db.prepare('SELECT username, password_hash FROM admin_users WHERE username = ?').get(String(username));
+  const user = raw === undefined ? undefined : parseAdminUserRow(raw);
   if (!user || !verifyPassword(String(password), user.password_hash)) {
     res.status(401).json({ error: '账号或密码不正确' });
     return;

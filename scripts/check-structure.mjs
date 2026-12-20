@@ -114,14 +114,12 @@ const RULES = [
     },
   },
   {
-    id: 'no-any-outside-api',
-    description: '前端、移动端与共享包禁止 any 类型；API 层维持现状但不得新增类型压制',
+    id: 'no-any',
+    description: '所有 apps 与 packages 的代码禁止 any 类型；外部数据在边界解析为具体类型',
     check({ files }) {
       const violations = [];
-      const scopes = ['apps/web/src/', 'apps/admin/src/', 'apps/mobile/src/', 'apps/mobile/app/', 'packages/'];
-      const pattern = /(?::\s*any\b|<any>|\bany\[\]|Record<[^>]*\bany\b)/;
+      const pattern = /(?:[:=]\s*any\b|<any>|\bany\[\]|Record<[^>]*\bany\b)/;
       for (const file of files) {
-        if (!inScope(file.path, scopes)) continue;
         const lines = file.text.split('\n');
         lines.forEach((line, index) => {
           const match = pattern.exec(line);

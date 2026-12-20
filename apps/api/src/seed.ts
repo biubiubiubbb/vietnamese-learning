@@ -6,6 +6,7 @@ import { SENTENCES } from '@viet/shared/sentences';
 import { VOCAB } from '@viet/shared/vocab';
 import type { Lesson, PronunciationData, Sentence, Unit, VocabItem } from '@viet/shared';
 import { db, now, ROOT_DIR } from './db';
+import { countOf } from './rows';
 
 const AUDIO_DIR = process.env.AUDIO_SOURCE_DIR
   ? path.resolve(process.env.AUDIO_SOURCE_DIR)
@@ -145,7 +146,7 @@ export async function seedIfEmpty() {
     `);
   }
 
-  const contentCount = (db.prepare('SELECT COUNT(*) AS n FROM units').get() as { n: number }).n;
+  const contentCount = countOf(db.prepare('SELECT COUNT(*) AS n FROM units').get(), 'count units');
   if (contentCount === 0) {
     console.log('[seed] 正在导入现有课程、词汇、句子与发音内容…');
     const content = loadStaticContent();
@@ -162,7 +163,7 @@ export async function seedIfEmpty() {
     );
   }
 
-  const audioCount = (db.prepare('SELECT COUNT(*) AS n FROM audio_assets').get() as { n: number }).n;
+  const audioCount = countOf(db.prepare('SELECT COUNT(*) AS n FROM audio_assets').get(), 'count audio');
   if (audioCount === 0) {
     console.log('[seed] 正在导入现有双音色音频…');
     db.exec('BEGIN');

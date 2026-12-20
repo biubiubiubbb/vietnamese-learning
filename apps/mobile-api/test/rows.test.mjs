@@ -1,0 +1,122 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import {
+  oneOf,
+  parseJsonArray,
+  parseMobileCardRow,
+  parseMobileUserRow,
+  parsePronunciationRow,
+  parseUnitRow,
+  parseVocabRow,
+} from '../src/rows.ts';
+
+const APP_DIR = path.resolve(import.meta.dirname, '..');
+
+const VALID_USER = {
+  id: 1,
+  username: 'learner',
+  password_hash: 'scrypt$salt$hash',
+  display_name: '学习者',
+  created_at: 1,
+  disabled: 0,
+  failed_attempts: 0,
+  locked_until: null,
+  last_login_at: null,
+};
+
+test('parseMobileUserRow 接受合法行，拒绝缺字段或类型不符的行', () => {
+  assert.equal(parseMobileUserRow(VALID_USER).username, 'learner');
+  assert.throws(() => parseMobileUserRow({ ...VALID_USER, id: '1' }), /字段 id 应为 number/);
+  assert.throws(() => parseMobileUserRow({ ...VALID_USER, disabled: null }), /字段 disabled/);
+  assert.throws(() => parseMobileUserRow('oops'), /期望数据库行对象/);
+});
+
+test('parseMobileCardRow 与 parseUnitRow 校验字段类型', () => {
+  const card = parseMobileCardRow({ kind: 'vocab', item_id: 'v1', box: 2, due_at: 10 });
+  assert.equal(card.box, 2);
+  assert.throws(() => parseMobileCardRow({ kind: 'vocab', item_id: 'v1', box: '2', due_at: 10 }), /box/);
+  const unit = parseUnitRow({ id: 'u1', level: 'A1', sort_order: 1, title: 't', subtitle: 's', deleted_at: null });
+  assert.equal(unit.id, 'u1');
+  assert.throws(() => parseUnitRow({ id: 'u1', level: 'A1', sort_order: 1, subtitle: 's', deleted_at: null }), /title/);
+});
+
+test('内容 JSON 字段严格解析，损坏数据直接抛错', () => {
+  const vocab = parseVocabRow({
+    id: 'v1',
+    vi: 'a',
+    zh: 'b',
+    pos: 'n',
+    han_viet: null,
+    example_vi: null,
+    example_zh: null,
+    note: null,
+    tags: '[]',
+    deleted_at: null,
+  });
+  assert.equal(vocab.pos, 'n');
+  assert.throws(() => parseJsonArray('not json', 'lessons.grammar'), /JSON 解析失败/);
+  assert.throws(() => parseJsonArray('{}', 'lessons.grammar'), /期望 JSON 数组/);
+  assert.equal(parsePronunciationRow({ key: 'tones', payload: '[]' }).key, 'tones');
+  assert.throws(() => parsePronunciationRow({ key: 'tones' }), /payload/);
+  assert.throws(() => oneOf('B9', ['A1', 'A2'], 'units.level'), /非法取值 "B9"/);
+});
+
+test('非法数据库行在接口层返回 500，而不是静默返回错误数据', async () => {
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'viet-mobile-rows-'));
+  const port = 13600 + Math.floor(Math.random() * 300);
+  const base = `http://127.0.0.1:${port}`;
+  const child = spawn(process.execPath, ['--import', 'tsx', 'src/index.ts'], {
+    cwd: APP_DIR,
+    env: {
+      ...process.env,
+      DATA_DIR: dataDir,
+      PORT: String(port),
+      JWT_SECRET: 'rows-test-secret',
+      NODE_ENV: 'test',
+    },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  let output = '';
+  child.stdout.on('data', (chunk) => { output += chunk; });
+  child.stderr.on('data', (chunk) => { output += chunk; });
+  try {
+    const deadline = Date.now() + 30_000;
+    while (Date.now() < deadline) {
+      if (child.exitCode !== null) throw new Error(`服务提前退出：${output}`);
+      try {
+        const res = await fetch(`${base}/api/v1/auth/login`);
+        if (res.status < 500) break;
+      } catch {
+        // 尚未就绪
+      }
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    const register = await fetch(`${base}/api/v1/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'rowstest', password: 'Passw0rd123' }),
+    });
+    assert.equal(register.status, 201);
+    const { accessToken, account } = await register.json();
+    const headers = { Authorization: `Bearer ${accessToken}` };
+
+    const db = new DatabaseSync(path.join(dataDir, 'app.db'));
+    db.prepare(
+      "INSERT INTO mobile_cards (user_id, kind, item_id, box, due_at, graded_at) VALUES (?, 'weird', 'v1', 1, 0, 0)",
+    ).run(Number(account.id));
+    db.close();
+
+    const broken = await fetch(`${base}/api/v1/progress`, { headers });
+    assert.equal(broken.status, 500);
+    const body = await broken.json();
+    assert.equal(body.error.code, 'server_error');
+  } finally {
+    child.kill('SIGTERM');
+    fs.rmSync(dataDir, { recursive: true, force: true });
+  }
+});

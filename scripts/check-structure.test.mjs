@@ -52,15 +52,19 @@ test('no-type-suppression 拦截 @ts-ignore、eslint-disable 与 as any', () => 
   });
 });
 
-test('no-any-outside-api 拦截 UI 与共享包里的 any，不误伤 API 层的 Row = any', () => {
+test('no-any 拦截所有应用与共享包里的 any 类型', () => {
   withRepo({
     'apps/web/src/a.ts': 'export const a: any = 1;\n',
     'apps/mobile/src/b.ts': 'export const b: any[] = [];\n',
     'packages/shared/src/c.ts': 'export type C = Record<string, any>;\n',
-    'apps/api/src/db.ts': 'type Row = any;\nexport function f(row: Row) { return row; }\n',
+    'apps/api/src/d.ts': 'type Row = any;\nexport function f(row: Row) { return row; }\n',
+    'apps/mobile-api/src/e.ts': 'export const rows: Array<any> = [];\n',
+    'apps/api/src/db.ts': 'export function ok(value: unknown): string { return String(value); }\n',
   }, (dir) => {
-    const violations = violationsOf(dir, 'no-any-outside-api');
+    const violations = violationsOf(dir, 'no-any');
     assert.deepEqual(violations.map((item) => item.file).sort(), [
+      'apps/api/src/d.ts',
+      'apps/mobile-api/src/e.ts',
       'apps/mobile/src/b.ts',
       'apps/web/src/a.ts',
       'packages/shared/src/c.ts',

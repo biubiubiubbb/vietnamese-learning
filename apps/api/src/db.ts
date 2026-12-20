@@ -12,9 +12,9 @@ export const ROOT_DIR = ROOT;
 export const DATA_DIR_PATH = DATA_DIR;
 type DbResult = { changes: number };
 type DbStatement = {
-  run(...params: any[]): DbResult;
-  get(...params: any[]): any;
-  all(...params: any[]): any[];
+  run(...params: unknown[]): DbResult;
+  get<T = unknown>(...params: unknown[]): T | undefined;
+  all<T = unknown>(...params: unknown[]): T[];
 };
 type DbClient = {
   prepare(sql: string): DbStatement;
@@ -23,7 +23,7 @@ type DbClient = {
 
 const rawDb = new DatabaseSync(path.join(DATA_DIR, 'app.db'));
 
-/** node:sqlite 的入参/返回值类型过于严格，这里统一按动态类型封装。 */
+/** 查询结果默认返回 unknown，读取后必须经 rows.ts 解析为目标行类型。 */
 export const db = rawDb as unknown as DbClient;
 
 db.exec(`
@@ -179,15 +179,6 @@ db.exec(`
   CREATE INDEX IF NOT EXISTS idx_user_scores_user ON user_scores (user_id);
   CREATE INDEX IF NOT EXISTS idx_user_cards_user ON user_cards (user_id, kind, due);
 `);
-
-export function jsonParse<T>(value: unknown, fallback: T): T {
-  if (value === null || value === undefined || value === '') return fallback;
-  try {
-    return JSON.parse(String(value)) as T;
-  } catch {
-    return fallback;
-  }
-}
 
 export function now(): number {
   return Date.now();
