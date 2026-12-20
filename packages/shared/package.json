@@ -13,7 +13,8 @@
     "./leitner": "./src/leitner.ts",
     "./server/password": "./src/server/password.ts",
     "./server/db": "./src/server/db.ts",
-    "./styles/global.css": "./styles/global.css"
+    "./styles/global.css": "./styles/global.css",
+    "./server/db-schema": "./src/server/db-schema.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

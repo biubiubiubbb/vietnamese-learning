@@ -22,11 +22,12 @@
 4. `node scripts/preflight.mjs --mode=dev`：开发模式轻量部署前置检查（生产变量缺失只提示；显式非法值仍失败）
 5. `node scripts/check-db.mjs`：设置了 `VIET_DB_PATH` 或存在 `apps/api/data/app.db` 时只读体检数据库
 6. `node scripts/check-structure.mjs`
-7. `node scripts/feature-map-coverage.mjs`：输出功能地图自动验证覆盖率（有可执行验证入口的功能页数）
-8. `node scripts/smoke-runtime.mjs`：用 dist 产物启动 api 与 mobile-api，发真实 HTTP 请求
-9. `node scripts/smoke-web.mjs`：静态托管构建产物，用无头 Chrome 断言首页和 admin 登录页真实渲染
-10. `node scripts/smoke-pages.mjs`：无头 Chrome 交互式页面断言（`/practice` 五种题型、`/vocabulary`、课次练习、`/pronunciation`）
-11. `node scripts/smoke-mobile-web.mjs`：Expo web 导出 + 无头 Chrome 驱动移动端页面流程（登录/注册、首页、学习地图、课次、复习、我的）
+7. `node scripts/check-db-schema.mjs`：临时库重建 schema 并比对 `packages/shared/src/server/db-schema.ts`，改了表结构没重新生成就报红
+8. `node scripts/feature-map-coverage.mjs`：输出功能地图自动验证覆盖率（有可执行验证入口的功能页数）
+9. `node scripts/smoke-runtime.mjs`：用 dist 产物启动 api 与 mobile-api，发真实 HTTP 请求
+10. `node scripts/smoke-web.mjs`：静态托管构建产物，用无头 Chrome 断言首页和 admin 登录页真实渲染
+11. `node scripts/smoke-pages.mjs`：无头 Chrome 交互式页面断言（`/practice` 五种题型、`/vocabulary`、课次练习、`/pronunciation`）
+12. `node scripts/smoke-mobile-web.mjs`：Expo web 导出 + 无头 Chrome 驱动移动端页面流程（登录/注册、首页、学习地图、课次、复习、我的）
 
 只跑 `npm run build` 或 typecheck 不够：生产跑的是 dist 产物，页面必须真实渲染。
 
@@ -42,6 +43,7 @@
 - 禁止 `@ts-ignore`、`@ts-expect-error`、`@ts-nocheck`、`eslint-disable`、`as any`。
 - 所有 `apps/*/src`、`apps/*/app` 与 `packages/*/src` 禁止 `any` 类型。
 - 数据库查询返回 `unknown`，读取行数据必须经 `apps/api/src/rows.ts` 或 `apps/mobile-api/src/rows.ts` 的解析器转成行类型；字段缺失、类型不符或枚举越界会抛错（接口返回 500），不要用回退值静默继续。后台写入接口在边界校验枚举与 JSON 字段。
+- 数据库列名的唯一事实来源是生成的 `packages/shared/src/server/db-schema.ts`（由 `node scripts/gen-db-types.mjs` 从 `apps/api/src/db.ts` 与 `apps/mobile-api/src/db.ts` 的建表 SQL 建临时库推导，覆盖全部表含 `mobile_*`）；`rows.ts` 的表行类型必须从它派生（别名 / `Pick` / `Omit`），不得手抄列名。改表或改列后先改 `db.ts` 的建表 SQL，再运行 `node scripts/gen-db-types.mjs` 重新生成并提交；`node scripts/check-db-schema.mjs` 会在 verify 中检查两者一致。
 - `packages/*` 只能相对导入包内文件，不得依赖外部模块；例外：`packages/mobile-contracts` 可定向引用 `@viet/shared/leitner`；`packages/shared/src/server/` 下的后端专用模块可引用 `node:` 内置模块（不得从 shared 主入口再导出，避免进入前端 bundle）。
 - Leitner 五盒间隔只允许在 `packages/shared/src/leitner.ts` 定义（`@viet/shared/leitner`），其余包不得自建间隔常量表或同名函数，一律导入调用；盒子晋级/降级与间隔计算都走 `nextLeitnerBox` / `leitnerIntervalDays` / `leitnerDueAt`。
 - 密码哈希只允许在 `packages/shared/src/server/password.ts` 实现（`@viet/shared/server/password`）：新写入格式 `scrypt$v1$<salt>$<hash>`，校验同时兼容旧格式 `salt:hash` 与 `scrypt$salt$hash`。哈希格式解析只在 `parsePasswordHash` 边界做一次并返回 `ParsedPasswordHash`，内部逻辑只信任该类型；其余包不得自建 `hashPassword` / `verifyPassword` 或 scrypt 实现。
@@ -62,7 +64,7 @@
 
 ## 其它约定
 
-- 改表或改列时同步更新 `rows.ts` 的行类型与解析器，并在 `scripts/smoke-runtime.mjs` 补断言。
+- 改表或改列时：改 `apps/api/src/db.ts` 或 `apps/mobile-api/src/db.ts` 的建表 SQL → `node scripts/gen-db-types.mjs` 重新生成 `packages/shared/src/server/db-schema.ts` → 同步 `rows.ts` 解析器与 `scripts/smoke-runtime.mjs` 断言。生成器幂等，连续运行输出一致。
 - 两个后端共用 SQLite：先启动 `api`（它负责建表与 seed），再启动 `mobile-api`。
 - `apps/mobile-api` 的 build 用 tsup 打包（`noExternal: ['@viet/shared']`），因为 `@viet/shared` 的 exports 指向 `.ts` 源，Node 无法在运行时直接加载。
 - 测试：api 与 mobile-api 用 `node --import tsx --test`，在测试内 spawn 真实服务；纯函数测试放在同目录 `*.test.mjs` / `*.test.ts`。

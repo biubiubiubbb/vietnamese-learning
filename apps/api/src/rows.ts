@@ -1,4 +1,21 @@
 import type {
+  AdminSessionsRow,
+  AdminUsersRow,
+  AudioAssetsRow,
+  ConfigRow,
+  LessonsRow,
+  PronunciationRow,
+  SentencesRow,
+  TranslateCacheRow as TranslateCacheTableRow,
+  UnitsRow,
+  UserCardsRow,
+  UserLessonCompletionsRow,
+  UserScoresRow,
+  UserSessionsRow,
+  UsersRow,
+  VocabRow,
+} from '@viet/shared/server/db-schema';
+import type {
   ChunkRole,
   Dialogue,
   Exercise,
@@ -8,6 +25,8 @@ import type {
   SentenceTag,
   VocabTag,
 } from '@viet/shared/types';
+
+export type { ConfigRow, PronunciationRow, VocabRow };
 
 export type FieldType = 'string' | 'number' | 'bytes' | 'string?' | 'number?' | 'bytes?';
 export type Schema<T> = { [K in keyof T]: FieldType };
@@ -199,14 +218,7 @@ export type CardKind = (typeof CARD_KINDS)[number];
 
 /* ---------- 内容表 ---------- */
 
-export interface UnitRow {
-  id: string;
-  level: string;
-  sort_order: number;
-  title: string;
-  subtitle: string;
-  deleted_at: number | null;
-}
+export type UnitRow = UnitsRow;
 
 const UNIT_SCHEMA: Schema<UnitRow> = {
   id: 'string',
@@ -223,18 +235,7 @@ export function parseUnitRow(value: unknown): UnitRow {
   return row;
 }
 
-export interface LessonRow {
-  id: string;
-  unit_id: string;
-  sort_order: number;
-  title: string;
-  goals: string;
-  vocab_ids: string;
-  grammar: string;
-  dialogues: string;
-  exercises: string;
-  deleted_at: number | null;
-}
+export type LessonRow = LessonsRow;
 
 const LESSON_SCHEMA: Schema<LessonRow> = {
   id: 'string',
@@ -259,18 +260,7 @@ export function parseLessonRow(value: unknown): LessonRow {
   return row;
 }
 
-export interface VocabRow {
-  id: string;
-  vi: string;
-  zh: string;
-  pos: string;
-  han_viet: string | null;
-  example_vi: string | null;
-  example_zh: string | null;
-  note: string | null;
-  tags: string;
-  deleted_at: number | null;
-}
+// VocabRow 来自 @viet/shared/server/db-schema，见文件顶部再导出
 
 const VOCAB_SCHEMA: Schema<VocabRow> = {
   id: 'string',
@@ -294,18 +284,7 @@ export function parseVocabRow(value: unknown): VocabRow {
   return row;
 }
 
-export interface SentenceRow {
-  id: string;
-  lesson_id: string;
-  sort_order: number;
-  vi: string;
-  zh: string;
-  tag: string;
-  chunks: string;
-  note: string | null;
-  exercises: string;
-  deleted_at: number | null;
-}
+export type SentenceRow = SentencesRow;
 
 const SENTENCE_SCHEMA: Schema<SentenceRow> = {
   id: 'string',
@@ -335,10 +314,7 @@ export function parseSentenceRow(value: unknown): SentenceRow {
   return row;
 }
 
-export interface PronunciationRow {
-  key: string;
-  payload: string;
-}
+// PronunciationRow 来自 @viet/shared/server/db-schema，见文件顶部再导出
 
 export function parsePronunciationRow(value: unknown): PronunciationRow {
   const row = parseRow<PronunciationRow>(value, 'pronunciation', { key: 'string', payload: 'string' });
@@ -346,10 +322,7 @@ export function parsePronunciationRow(value: unknown): PronunciationRow {
   return row;
 }
 
-export interface ConfigRow {
-  key: string;
-  value: string;
-}
+// ConfigRow 来自 @viet/shared/server/db-schema，见文件顶部再导出
 
 export function parseConfigRow(value: unknown): ConfigRow {
   const row = parseRow<ConfigRow>(value, 'config', { key: 'string', value: 'string' });
@@ -359,18 +332,7 @@ export function parseConfigRow(value: unknown): ConfigRow {
 
 /* ---------- 音频表 ---------- */
 
-export interface AudioAssetRow {
-  id: number;
-  text: string;
-  voice: string;
-  data: Uint8Array;
-  mime: string;
-  source: string;
-  status: string;
-  enabled: number;
-  error: string | null;
-  updated_at: number;
-}
+export type AudioAssetRow = AudioAssetsRow;
 
 const AUDIO_ASSET_SCHEMA: Schema<AudioAssetRow> = {
   id: 'number',
@@ -457,19 +419,13 @@ export function parseAudioIdRow(value: unknown): AudioIdRow {
 
 /* ---------- 管理员表 ---------- */
 
-export interface AdminUserRow {
-  username: string;
-  password_hash: string;
-}
+export type AdminUserRow = Pick<AdminUsersRow, 'username' | 'password_hash'>;
 
 export function parseAdminUserRow(value: unknown): AdminUserRow {
   return parseRow<AdminUserRow>(value, 'admin_users', { username: 'string', password_hash: 'string' });
 }
 
-export interface AdminSessionRow {
-  token: string;
-  expires_at: number;
-}
+export type AdminSessionRow = Pick<AdminSessionsRow, 'token' | 'expires_at'>;
 
 export function parseAdminSessionRow(value: unknown): AdminSessionRow {
   return parseRow<AdminSessionRow>(value, 'admin_sessions', { token: 'string', expires_at: 'number' });
@@ -477,23 +433,13 @@ export function parseAdminSessionRow(value: unknown): AdminSessionRow {
 
 /* ---------- 客户账号与进度表 ---------- */
 
-export interface PublicUserRow {
-  id: number;
-  username: string;
+export type PublicUserRow = Pick<UsersRow, 'id' | 'username' | 'created_at' | 'last_login_at' | 'last_study_at'> & {
   status: UserStatus;
-  created_at: number;
-  last_login_at: number | null;
-  last_study_at: number | null;
-}
+};
 
-interface PublicUserRaw {
-  id: number;
-  username: string;
+type PublicUserRaw = Pick<UsersRow, 'id' | 'username' | 'created_at' | 'last_login_at' | 'last_study_at'> & {
   status: string;
-  created_at: number;
-  last_login_at: number | null;
-  last_study_at: number | null;
-}
+};
 
 const PUBLIC_USER_SCHEMA: Schema<PublicUserRaw> = {
   id: 'number',
@@ -509,17 +455,9 @@ export function parsePublicUserRow(value: unknown): PublicUserRow {
   return { ...row, status: oneOf(row.status, USER_STATUSES, 'users.status') };
 }
 
-export interface UserRow extends PublicUserRow {
-  password_hash: string;
-  failed_attempts: number;
-  locked_until: number | null;
-}
+export type UserRow = PublicUserRow & Pick<UsersRow, 'password_hash' | 'failed_attempts' | 'locked_until'>;
 
-interface UserRaw extends PublicUserRaw {
-  password_hash: string;
-  failed_attempts: number;
-  locked_until: number | null;
-}
+type UserRaw = PublicUserRaw & Pick<UsersRow, 'password_hash' | 'failed_attempts' | 'locked_until'>;
 
 const USER_SCHEMA: Schema<UserRaw> = {
   ...PUBLIC_USER_SCHEMA,
@@ -533,27 +471,19 @@ export function parseUserRow(value: unknown): UserRow {
   return { ...row, status: oneOf(row.status, USER_STATUSES, 'users.status') };
 }
 
-export interface UserSessionRow {
-  user_id: number;
-  expires_at: number;
-}
+export type UserSessionRow = Pick<UserSessionsRow, 'user_id' | 'expires_at'>;
 
 export function parseUserSessionRow(value: unknown): UserSessionRow {
   return parseRow<UserSessionRow>(value, 'user_sessions', { user_id: 'number', expires_at: 'number' });
 }
 
-export interface CompletionRow {
-  lesson_id: string;
-}
+export type CompletionRow = Pick<UserLessonCompletionsRow, 'lesson_id'>;
 
 export function parseCompletionRow(value: unknown): CompletionRow {
   return parseRow<CompletionRow>(value, 'user_lesson_completions', { lesson_id: 'string' });
 }
 
-export interface CompletionWithTimeRow {
-  lesson_id: string;
-  completed_at: number;
-}
+export type CompletionWithTimeRow = Pick<UserLessonCompletionsRow, 'lesson_id' | 'completed_at'>;
 
 export function parseCompletionWithTimeRow(value: unknown): CompletionWithTimeRow {
   return parseRow<CompletionWithTimeRow>(value, 'user_lesson_completions', {
@@ -562,12 +492,7 @@ export function parseCompletionWithTimeRow(value: unknown): CompletionWithTimeRo
   });
 }
 
-export interface ScoreRow {
-  lesson_id: string;
-  correct: number;
-  total: number;
-  at: number;
-}
+export type ScoreRow = Pick<UserScoresRow, 'lesson_id' | 'correct' | 'total' | 'at'>;
 
 export function parseScoreRow(value: unknown): ScoreRow {
   return parseRow<ScoreRow>(value, 'user_scores', {
@@ -578,19 +503,9 @@ export function parseScoreRow(value: unknown): ScoreRow {
   });
 }
 
-export interface CardRow {
-  kind: CardKind;
-  item_id: string;
-  box: number;
-  due: number;
-}
+export type CardRow = Pick<UserCardsRow, 'kind' | 'item_id' | 'box' | 'due'> & { kind: CardKind };
 
-interface CardRaw {
-  kind: string;
-  item_id: string;
-  box: number;
-  due: number;
-}
+type CardRaw = Pick<UserCardsRow, 'kind' | 'item_id' | 'box' | 'due'> & { kind: string };
 
 const CARD_SCHEMA: Schema<CardRaw> = { kind: 'string', item_id: 'string', box: 'number', due: 'number' };
 
@@ -614,9 +529,7 @@ export function parseCardSummaryRow(value: unknown): CardSummaryRow {
   return { ...row, kind: oneOf(row.kind, CARD_KINDS, 'user_cards.kind') };
 }
 
-export interface CardBoxRow {
-  box: number;
-}
+export type CardBoxRow = Pick<UserCardsRow, 'box'>;
 
 export function parseCardBoxRow(value: unknown): CardBoxRow {
   return parseRow<CardBoxRow>(value, 'user_cards', { box: 'number' });
@@ -662,29 +575,19 @@ export function parseUnitLessonCountRow(value: unknown): UnitLessonCountRow {
   });
 }
 
-export interface LessonRefRow {
-  unit_id: string;
-  vocab_ids: string;
-}
+export type LessonRefRow = Pick<LessonsRow, 'unit_id' | 'vocab_ids'>;
 
 export function parseLessonRefRow(value: unknown): LessonRefRow {
   return parseRow<LessonRefRow>(value, 'lessons', { unit_id: 'string', vocab_ids: 'string' });
 }
 
-export interface SentenceLessonRow {
-  lesson_id: string;
-}
+export type SentenceLessonRow = Pick<SentencesRow, 'lesson_id'>;
 
 export function parseSentenceLessonRow(value: unknown): SentenceLessonRow {
   return parseRow<SentenceLessonRow>(value, 'sentences', { lesson_id: 'string' });
 }
 
-export interface VocabRefLessonRow {
-  id: string;
-  title: string;
-  vocab_ids: string;
-  deleted_at: number | null;
-}
+export type VocabRefLessonRow = Pick<LessonsRow, 'id' | 'title' | 'vocab_ids' | 'deleted_at'>;
 
 export function parseVocabRefLessonRow(value: unknown): VocabRefLessonRow {
   return parseRow<VocabRefLessonRow>(value, 'lessons', {
@@ -695,12 +598,7 @@ export function parseVocabRefLessonRow(value: unknown): VocabRefLessonRow {
   });
 }
 
-export interface VocabRefSentenceRow {
-  id: string;
-  vi: string;
-  chunks: string;
-  deleted_at: number | null;
-}
+export type VocabRefSentenceRow = Pick<SentencesRow, 'id' | 'vi' | 'chunks' | 'deleted_at'>;
 
 export function parseVocabRefSentenceRow(value: unknown): VocabRefSentenceRow {
   return parseRow<VocabRefSentenceRow>(value, 'sentences', {
@@ -722,9 +620,7 @@ export function parseDictRow(value: unknown): DictRow {
   return parseRow<DictRow>(value, 'dictionary', { vi: 'string', zh: 'string' });
 }
 
-export interface TranslateCacheRow {
-  translated: string;
-}
+export type TranslateCacheRow = Pick<TranslateCacheTableRow, 'translated'>;
 
 export function parseTranslateCacheRow(value: unknown): TranslateCacheRow {
   return parseRow<TranslateCacheRow>(value, 'translate_cache', { translated: 'string' });

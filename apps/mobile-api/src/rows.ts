@@ -1,3 +1,18 @@
+import type {
+  AudioAssetsRow,
+  LessonsRow,
+  MobileCardsRow,
+  MobileLessonCompletionRow,
+  MobileLessonScoresRow,
+  MobileRefreshTokensRow,
+  MobileUsersRow,
+  PronunciationRow,
+  SentencesRow,
+  UnitsRow,
+  VocabRow,
+} from '@viet/shared/server/db-schema';
+export type { PronunciationRow, VocabRow };
+
 export type FieldType = 'string' | 'number' | 'bytes' | 'string?' | 'number?' | 'bytes?';
 export type Schema<T> = { [K in keyof T]: FieldType };
 
@@ -162,14 +177,7 @@ function schemaOf<T>(schema: Schema<T>): Schema<T> {
 
 /* ---------- 内容表 ---------- */
 
-export interface UnitRow {
-  id: string;
-  level: string;
-  sort_order: number;
-  title: string;
-  subtitle: string;
-  deleted_at: number | null;
-}
+export type UnitRow = UnitsRow;
 
 const UNIT_SCHEMA = schemaOf<UnitRow>({
   id: 'string',
@@ -186,18 +194,7 @@ export function parseUnitRow(value: unknown): UnitRow {
   return row;
 }
 
-export interface LessonRow {
-  id: string;
-  unit_id: string;
-  sort_order: number;
-  title: string;
-  goals: string;
-  vocab_ids: string;
-  grammar: string;
-  dialogues: string;
-  exercises: string;
-  deleted_at: number | null;
-}
+export type LessonRow = LessonsRow;
 
 const LESSON_SCHEMA = schemaOf<LessonRow>({
   id: 'string',
@@ -222,18 +219,7 @@ export function parseLessonRow(value: unknown): LessonRow {
   return row;
 }
 
-export interface VocabRow {
-  id: string;
-  vi: string;
-  zh: string;
-  pos: string;
-  han_viet: string | null;
-  example_vi: string | null;
-  example_zh: string | null;
-  note: string | null;
-  tags: string;
-  deleted_at: number | null;
-}
+// VocabRow 来自 @viet/shared/server/db-schema，见文件顶部再导出
 
 const VOCAB_SCHEMA = schemaOf<VocabRow>({
   id: 'string',
@@ -255,18 +241,7 @@ export function parseVocabRow(value: unknown): VocabRow {
   return row;
 }
 
-export interface SentenceRow {
-  id: string;
-  lesson_id: string;
-  sort_order: number;
-  vi: string;
-  zh: string;
-  tag: string;
-  chunks: string;
-  note: string | null;
-  exercises: string;
-  deleted_at: number | null;
-}
+export type SentenceRow = SentencesRow;
 
 const SENTENCE_SCHEMA = schemaOf<SentenceRow>({
   id: 'string',
@@ -296,10 +271,7 @@ export function parseSentenceRow(value: unknown): SentenceRow {
   return row;
 }
 
-export interface PronunciationRow {
-  key: string;
-  payload: string;
-}
+// PronunciationRow 来自 @viet/shared/server/db-schema，见文件顶部再导出
 
 const PRONUNCIATION_SCHEMA = schemaOf<PronunciationRow>({ key: 'string', payload: 'string' });
 
@@ -311,11 +283,7 @@ export function parsePronunciationRow(value: unknown): PronunciationRow {
 
 /* ---------- 音频表（只读） ---------- */
 
-export interface AudioIndexRow {
-  id: number;
-  text: string;
-  voice: string;
-}
+export type AudioIndexRow = Pick<AudioAssetsRow, 'id' | 'text' | 'voice'>;
 
 const AUDIO_INDEX_SCHEMA = schemaOf<AudioIndexRow>({ id: 'number', text: 'string', voice: 'string' });
 
@@ -323,10 +291,7 @@ export function parseAudioIndexRow(value: unknown): AudioIndexRow {
   return parseRow<AudioIndexRow>(value, 'audio_assets', AUDIO_INDEX_SCHEMA);
 }
 
-export interface AudioBytesRow {
-  data: Uint8Array;
-  mime: string;
-}
+export type AudioBytesRow = Pick<AudioAssetsRow, 'data' | 'mime'>;
 
 const AUDIO_BYTES_SCHEMA = schemaOf<AudioBytesRow>({ data: 'bytes', mime: 'string' });
 
@@ -336,17 +301,7 @@ export function parseAudioBytesRow(value: unknown): AudioBytesRow {
 
 /* ---------- 移动端用户与进度表 ---------- */
 
-export interface MobileUserRow {
-  id: number;
-  username: string;
-  password_hash: string;
-  display_name: string;
-  created_at: number;
-  disabled: number;
-  failed_attempts: number;
-  locked_until: number | null;
-  last_login_at: number | null;
-}
+export type MobileUserRow = MobileUsersRow;
 
 const MOBILE_USER_SCHEMA = schemaOf<MobileUserRow>({
   id: 'number',
@@ -364,16 +319,7 @@ export function parseMobileUserRow(value: unknown): MobileUserRow {
   return parseRow<MobileUserRow>(value, 'mobile_users', MOBILE_USER_SCHEMA);
 }
 
-export interface MobileRefreshTokenRow {
-  id: number;
-  user_id: number;
-  token_hash: string;
-  device: string | null;
-  created_at: number;
-  expires_at: number;
-  revoked_at: number | null;
-  replaced_by: number | null;
-}
+export type MobileRefreshTokenRow = MobileRefreshTokensRow;
 
 const MOBILE_REFRESH_TOKEN_SCHEMA = schemaOf<MobileRefreshTokenRow>({
   id: 'number',
@@ -390,9 +336,7 @@ export function parseMobileRefreshTokenRow(value: unknown): MobileRefreshTokenRo
   return parseRow<MobileRefreshTokenRow>(value, 'mobile_refresh_tokens', MOBILE_REFRESH_TOKEN_SCHEMA);
 }
 
-export interface MobileCompletionRow {
-  lesson_id: string;
-}
+export type MobileCompletionRow = Pick<MobileLessonCompletionRow, 'lesson_id'>;
 
 const MOBILE_COMPLETION_SCHEMA = schemaOf<MobileCompletionRow>({ lesson_id: 'string' });
 
@@ -400,12 +344,7 @@ export function parseMobileCompletionRow(value: unknown): MobileCompletionRow {
   return parseRow<MobileCompletionRow>(value, 'mobile_lesson_completion', MOBILE_COMPLETION_SCHEMA);
 }
 
-export interface MobileScoreRow {
-  lesson_id: string;
-  correct: number;
-  total: number;
-  updated_at: number;
-}
+export type MobileScoreRow = Pick<MobileLessonScoresRow, 'lesson_id' | 'correct' | 'total' | 'updated_at'>;
 
 const MOBILE_SCORE_SCHEMA = schemaOf<MobileScoreRow>({
   lesson_id: 'string',
@@ -418,12 +357,7 @@ export function parseMobileScoreRow(value: unknown): MobileScoreRow {
   return parseRow<MobileScoreRow>(value, 'mobile_lesson_scores', MOBILE_SCORE_SCHEMA);
 }
 
-export interface MobileCardRow {
-  kind: string;
-  item_id: string;
-  box: number;
-  due_at: number;
-}
+export type MobileCardRow = Pick<MobileCardsRow, 'kind' | 'item_id' | 'box' | 'due_at'>;
 
 const MOBILE_CARD_SCHEMA = schemaOf<MobileCardRow>({
   kind: 'string',
@@ -444,9 +378,7 @@ export function parseMobileCardRow(value: unknown): MobileCardRow {
   return row;
 }
 
-export interface MobileCardBoxRow {
-  box: number;
-}
+export type MobileCardBoxRow = Pick<MobileCardsRow, 'box'>;
 
 const MOBILE_CARD_BOX_SCHEMA = schemaOf<MobileCardBoxRow>({ box: 'number' });
 

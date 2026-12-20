@@ -310,3 +310,13 @@ harness 报红能力验证（均为临时改动，已还原）：
 
 - `apps/mobile-api/test/rows.test.mjs`：`freePort()` 改为 `net.createServer().listen(0, '127.0.0.1')` 取系统分配空闲端口后 `close`；`finally` 中等待子进程 `exit`（SIGTERM，5 秒兜底 SIGKILL）后再清理临时目录，确保端口与数据目录释放。与 U19 对 `security.test.mjs` 的修法一致。
 - 连续 5 次 `npm test -w @viet/mobile-api`：每次 11 tests / 11 pass / 0 fail。
+
+### U22 数据库列名的编译期保护
+
+- 新增 `scripts/lib-db-schema.mjs` + `scripts/gen-db-types.mjs`：从 `apps/api/src/db.ts` 与 `apps/mobile-api/src/db.ts` 的 `db.exec(\`...\`)` 建表 SQL 抽出 SQL，在一个临时 SQLite 库里执行，再用 `sqlite_master` + `pragma table_info` 读出全部 20 张表（含 `mobile_*`）120 列，生成 `packages/shared/src/server/db-schema.ts`（每表一个 `snake_case` 精确行类型 + `DbTableRows` 映射）。生成器幂等：连续两次输出完全一致（临时库用完即删）。
+- `packages/shared/package.json` 新增导出子路径 `./server/db-schema`。
+- `apps/api/src/rows.ts` 与 `apps/mobile-api/src/rows.ts`：表行类型改为从生成文件派生（别名 / `Pick` / `Omit`），例如 `UnitRow = UnitsRow`、`AdminUserRow = Pick<AdminUsersRow, 'username' | 'password_hash'>`、`MobileUserRow = MobileUsersRow`；聚合查询的行类型（`LessonMetaRow`、`AudioGroupRow` 等）保持手写。解析逻辑与运行时行为未变。
+- 编译期保护验证：把生成文件里的 `deleted_at` 故意改成 `deleted_at_typo` 后 `npm run typecheck` 立即报红（`src/rows.ts` 报 TS2353「Object literal may only specify known properties」、`src/contentDb.ts` 报 TS2339），恢复后 typecheck 全绿——列名拼错/漏列从「运行时 500」提前到「typecheck 失败」。
+- 新增一致性检查 `scripts/check-db-schema.mjs`：重新生成并与仓库文件逐行比对，不一致时报红并打印重新生成命令 `node scripts/gen-db-types.mjs` 与首个差异行；`scripts/check-db-schema.test.mjs`（4 项）先写反例测试证明能报红（模块不存在 → 红；实现后覆盖「一致通过 / schema 加列未重新生成报红 / 类型文件缺失报红 / 幂等」）。
+- `scripts/verify.sh` 在结构检查后新增 `db schema types check` 步骤；`AGENTS.md` 写清生成命令、派生规则与改表流程。
+- 实测：`bash scripts/verify.sh` 退出码 0（VERIFY PASSED），单测 14+11+12+3+8+41=89 通过，结构检查 11 条规则 127 文件 0 违例。

@@ -32,6 +32,11 @@ if [ -f scripts/check-structure.mjs ]; then
   node scripts/check-structure.mjs
 fi
 
+if [ -f scripts/check-db-schema.mjs ]; then
+  step "db schema types check"
+  node scripts/check-db-schema.mjs
+fi
+
 if [ -f scripts/feature-map-coverage.mjs ]; then
   step "feature map coverage"
   node scripts/feature-map-coverage.mjs
