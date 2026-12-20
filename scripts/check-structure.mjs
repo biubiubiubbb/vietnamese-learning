@@ -115,6 +115,41 @@ function inScope(file, scopes) {
   return scopes.some((scope) => file.startsWith(scope));
 }
 
+const FEATURE_MAP_PATH_PREFIXES = ['scripts/', 'apps/', 'packages/', 'docs/', '.claude/'];
+
+function featureMapPathTokens(text) {
+  const tokens = new Set();
+  for (const match of text.matchAll(/`([^`\n]+)`/g)) {
+    for (const raw of match[1].split(/\s+/)) {
+      const token = raw.replace(/[),.;:]+$/, '');
+      if (!FEATURE_MAP_PATH_PREFIXES.some((prefix) => token.startsWith(prefix))) continue;
+      if (token.includes('/dist/') || token.includes('*')) continue;
+      tokens.add(token);
+    }
+  }
+  return [...tokens];
+}
+
+function verificationSectionOf(text) {
+  const lines = text.split('\n');
+  let start = -1;
+  for (let index = 0; index < lines.length; index += 1) {
+    if (/^##\s+.*验证入口/.test(lines[index])) {
+      start = index;
+      break;
+    }
+  }
+  if (start === -1) return null;
+  let end = lines.length;
+  for (let index = start + 1; index < lines.length; index += 1) {
+    if (/^##\s+/.test(lines[index])) {
+      end = index;
+      break;
+    }
+  }
+  return lines.slice(start + 1, end).join('\n');
+}
+
 const RULES = [
   {
     id: 'no-type-suppression',
@@ -382,6 +417,55 @@ const RULES = [
             });
           }
         });
+      }
+      return violations;
+    },
+  },
+  {
+    id: 'feature-map-verification-entries',
+    description: 'docs/feature-map/ 每个功能页必须有「验证入口」小节且其中引用的仓库路径真实存在；README.md 总入口必须存在',
+    check({ rootDir }) {
+      const violations = [];
+      const mapDir = path.join(rootDir, 'docs', 'feature-map');
+      if (!fs.existsSync(mapDir)) return violations;
+      const entries = fs
+        .readdirSync(mapDir, { withFileTypes: true })
+        .filter((entry) => entry.isFile() && entry.name.endsWith('.md'))
+        .map((entry) => entry.name)
+        .sort();
+      if (!entries.includes('README.md')) {
+        violations.push({
+          rule: this.id,
+          file: 'docs/feature-map/README.md',
+          line: 1,
+          message: '缺少功能地图总入口 README.md',
+        });
+      }
+      for (const name of entries) {
+        if (name === 'README.md') continue;
+        const rel = `docs/feature-map/${name}`;
+        const text = fs.readFileSync(path.join(mapDir, name), 'utf8');
+        const section = verificationSectionOf(text);
+        if (section === null) {
+          violations.push({
+            rule: this.id,
+            file: rel,
+            line: 1,
+            message: '缺少「验证入口」小节（## 验证入口）',
+          });
+          continue;
+        }
+        for (const token of featureMapPathTokens(section)) {
+          const normalized = path.posix.normalize(token);
+          if (!fs.existsSync(path.join(rootDir, normalized))) {
+            violations.push({
+              rule: this.id,
+              file: rel,
+              line: 1,
+              message: `验证入口引用的路径不存在「${token}」，请改成真实存在的脚本或文件`,
+            });
+          }
+        }
       }
       return violations;
     },

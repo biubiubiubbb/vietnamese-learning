@@ -256,6 +256,33 @@ test('no-console-in-ui 拦截调试日志，放行 console.error', () => {
   });
 });
 
+test("feature-map-verification-entries 要求每个功能页有「验证入口」小节且引用路径真实存在", () => {
+  withRepo({
+    "docs/feature-map/README.md": "# Feature Map\n",
+    "docs/feature-map/missing-section.md": "# 某功能\n\n## 子功能\n- 一个子功能\n",
+    "docs/feature-map/bad-path.md": "# 某功能\n\n## 验证入口\n- \`node scripts/not-exist.mjs\`\n",
+    "docs/feature-map/ok.md": "# 某功能\n\n## 验证入口\n- \`bash scripts/verify.sh\`\n",
+    "scripts/verify.sh": "#!/bin/sh\n",
+  }, (dir) => {
+    const violations = violationsOf(dir, "feature-map-verification-entries");
+    assert.deepEqual(violations.map((item) => item.file).sort(), [
+      "docs/feature-map/bad-path.md",
+      "docs/feature-map/missing-section.md",
+    ]);
+    assert.match(violations.find((item) => item.file.endsWith("bad-path.md")).message, /not-exist\.mjs/);
+  });
+});
+
+test("feature-map-verification-entries 要求 docs/feature-map/README.md 存在", () => {
+  withRepo({
+    "docs/feature-map/ok.md": "# 某功能\n\n## 验证入口\n- \`bash scripts/verify.sh\`\n",
+    "scripts/verify.sh": "#!/bin/sh\n",
+  }, (dir) => {
+    const violations = violationsOf(dir, "feature-map-verification-entries");
+    assert.deepEqual(violations.map((item) => item.file), ["docs/feature-map/README.md"]);
+  });
+});
+
 test('当前仓库通过全部结构规则', () => {
   const result = checkRepo(ROOT);
   assert.deepEqual(result.violations, []);

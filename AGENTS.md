@@ -22,8 +22,9 @@
 4. `node scripts/preflight.mjs --mode=dev`：开发模式轻量部署前置检查（生产变量缺失只提示；显式非法值仍失败）
 5. `node scripts/check-db.mjs`：设置了 `VIET_DB_PATH` 或存在 `apps/api/data/app.db` 时只读体检数据库
 6. `node scripts/check-structure.mjs`
-7. `node scripts/smoke-runtime.mjs`：用 dist 产物启动 api 与 mobile-api，发真实 HTTP 请求
-8. `node scripts/smoke-web.mjs`：静态托管构建产物，用无头 Chrome 断言首页和 admin 登录页真实渲染
+7. `node scripts/feature-map-coverage.mjs`：输出功能地图自动验证覆盖率（有可执行验证入口的功能页数）
+8. `node scripts/smoke-runtime.mjs`：用 dist 产物启动 api 与 mobile-api，发真实 HTTP 请求
+9. `node scripts/smoke-web.mjs`：静态托管构建产物，用无头 Chrome 断言首页和 admin 登录页真实渲染
 
 只跑 `npm run build` 或 typecheck 不够：生产跑的是 dist 产物，页面必须真实渲染。
 
@@ -46,6 +47,7 @@
 - 依赖白名单：`api` / `web` / `admin` 只能用 `@viet/shared`；`mobile` 只能用 `@viet/mobile-contracts`；`mobile-api` 可用 `@viet/mobile-contracts` 与 `@viet/shared`；禁止跨 app 相对导入。
 - `apps/mobile-api` 必须从 `@viet/mobile-contracts/types` 导入 DTO，不得本地重抄契约接口。响应形状以 contracts 为准。
 - `apps/web/src/content` 下除 `live.ts` 外只能是 `export * from '@viet/shared/...'`。
+- `docs/feature-map/` 每个功能页必须包含 `## 验证入口` 小节，引用的脚本/文件路径必须真实存在，`README.md` 总入口必须在；新增或改动功能时同步对应功能页，并在「验证入口」第一行标记 `自动验证：有` 或 `自动验证：无`。
 - Web、admin、mobile 代码禁止 `console.log/debug/info`。
 
 ## 环境变量

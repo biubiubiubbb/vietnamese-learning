@@ -245,3 +245,15 @@ harness 报红能力验证（均为临时改动，已还原）：
   - `verify`：代理 `bash scripts/verify.sh`；未知参数/缺参数打印用法并退出码 2。
 - `scripts/control-viet.test.mjs`（6 项）：doctor 成功路径、缺依赖与缺产物 FAIL 及下一步提示、过期/端口占用 WARN 不误判 FAIL、CLI 失败退出码 1、未知子命令/缺子命令/未知 smoke 组退出码 2 与用法提示、parseArgs 解析。
 - 实跑记录：`node scripts/control-viet.mjs doctor` 真实输出 10 项检查（Node/依赖/4 端口/4 产物），结果为 PASS（当时本机 8787 与 3001 已被其他进程占用，按设计只报 WARN）；`node scripts/control-viet.mjs smoke runtime` 通过。
+
+## 13. 功能地图与验证的机器检查（U15）
+
+- 结构检查新增 `feature-map-verification-entries`（`scripts/check-structure.mjs`）：
+  - `docs/feature-map/README.md` 必须存在；
+  - 除 README 外每个 md 必须包含 `## 验证入口` 小节（标题含「验证入口」）；
+  - 「验证入口」小节里反引号中的仓库路径（`scripts/`、`apps/`、`packages/`、`docs/`、`.claude/` 前缀，忽略 `/dist/` 构建产物与通配符）必须真实存在，不存在直接报红并列出路径。
+- 先写反例测试证明规则报红：`node --test scripts/check-structure.test.mjs` → tests 17 / pass 15 / fail 2（缺验证入口小节、引用不存在的 `scripts/not-exist.mjs`、缺 README 都被抓到）；实现后 17/17 通过。
+- 新增 `scripts/feature-map-coverage.mjs`：按功能页「验证入口」第一行的 `自动验证：有/无` 标记与小节内是否存在反引号命令统计覆盖率，输出总数、有/待验证清单与百分比；`scripts/feature-map-coverage.test.mjs` 覆盖有/无混合统计与缺目录返回 null。
+- `scripts/verify.sh` 在结构检查之后增加 `feature map coverage` 步骤；`AGENTS.md` 验证步骤与硬约束同步更新。
+- 当前统计：功能页 11，有自动验证 6、待验证 5，覆盖率 55%。待验证清单（给主人）：web-practice（`apps/web/src/lib/quiz.ts` 判分单测与 `/practice` 五种题型页面断言）、vocabulary（词汇页 UI）、sentence-practice（句子练习/影子跟读 UI）、pronunciation（发音页 UI）、mobile-learning（Expo 界面级自动化测试）。
+- 验证证据：`bash scripts/verify.sh` 退出码 0（VERIFY PASSED）；单测 14+11+8+3+8+37=81 全通过；结构检查 11 条规则 125 文件 0 违例；`node scripts/control-viet.mjs db --path <真实库>` 输出 20 表 2496 行 0 非法 `DB CHECK PASSED`；`node scripts/control-viet.mjs smoke web` 通过。

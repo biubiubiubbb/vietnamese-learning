@@ -32,6 +32,11 @@ if [ -f scripts/check-structure.mjs ]; then
   node scripts/check-structure.mjs
 fi
 
+if [ -f scripts/feature-map-coverage.mjs ]; then
+  step "feature map coverage"
+  node scripts/feature-map-coverage.mjs
+fi
+
 step "runtime smoke (dist + real HTTP)"
 node scripts/smoke-runtime.mjs
 
