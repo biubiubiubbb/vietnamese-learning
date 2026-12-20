@@ -391,10 +391,78 @@ async function runLessonPractice(ctx) {
   });
 }
 
+async function runPronunciation(ctx) {
+  const { page, siteBase, content } = ctx;
+  console.log('web /pronunciation');
+
+  await check('发音页渲染六个声调 / 29 个字母 / 易混音 / 标调规则', async () => {
+    await page.navigate(`${siteBase}/pronunciation`);
+    await page.waitFor('document.body.innerText.includes("发音中心")', { label: '发音页渲染' });
+    const info = await page.evaluate(`(() => {
+      const sections = [...document.querySelectorAll('section.section')];
+      const byHead = (title) => sections.find((section) => {
+        const head = section.querySelector('h2');
+        return head && head.textContent.trim() === title;
+      });
+      const tones = byHead('六个声调');
+      const letters = byHead('29 个字母');
+      const confusables = byHead('易混音');
+      const rules = byHead('标调规则');
+      const toneGrid = tones ? [...tones.querySelectorAll('div')].find((node) => node.style.display === 'grid') : null;
+      return {
+        toneRows: toneGrid ? toneGrid.children.length : 0,
+        toneText: tones ? tones.innerText : '',
+        letterCards: letters ? letters.querySelectorAll('.word-card').length : 0,
+        confusableText: confusables ? confusables.innerText : '',
+        pairMarks: confusables ? [...confusables.querySelectorAll('span')].filter((node) => node.textContent.trim() === 'vs').length : 0,
+        ruleText: rules ? rules.innerText : '',
+      };
+    })()`);
+
+    assert.equal(info.toneRows, 6, '六个声调区块应渲染 6 行声调');
+    for (const tone of content.pronunciation.tones) {
+      assert.ok(info.toneText.includes(tone.name), `六个声调应包含「${tone.name}」`);
+      assert.ok(info.toneText.includes(tone.example.vi), `六个声调应展示例词「${tone.example.vi}」`);
+      assert.ok(info.toneText.includes(tone.example.zh), `六个声调应展示例义「${tone.example.zh}」`);
+    }
+    assert.ok(info.toneText.includes('记忆钩子'), '六个声调应包含记忆钩子文案');
+
+    assert.equal(info.letterCards, 29, '29 个字母区块应渲染 29 张字母卡片');
+
+    assert.ok(info.confusableText.includes('最小对立体'), '易混音区块应包含最小对立体');
+    assert.equal(
+      info.pairMarks,
+      content.pronunciation.minimalPairs.length,
+      `最小对立体数量应为 ${content.pronunciation.minimalPairs.length}`,
+    );
+
+    assert.ok(info.ruleText.includes('声调符号标在哪个元音上'), '标调规则应包含「声调符号标在哪个元音上」');
+    assert.ok(info.ruleText.includes('qu 和 gi 视为一个辅音'), '标调规则应包含「qu 和 gi 视为一个辅音」');
+    return `声调 6、字母 29、最小对立体 ${info.pairMarks}`;
+  });
+
+  await check('首页发音热身展示每个声调的 tone.example.vi（回归断言，不出现兜底/undefined）', async () => {
+    await page.navigate(`${siteBase}/`);
+    await page.waitFor('document.body.innerText.includes("1 分钟发音热身")', { label: '首页发音热身渲染' });
+    const sectionText = await page.evaluate(`(() => {
+      const heading = [...document.querySelectorAll('h3')].find((node) => node.textContent.includes('1 分钟发音热身'));
+      const card = heading ? heading.closest('.card') : null;
+      return card ? card.innerText : '';
+    })()`);
+    assert.ok(sectionText.length > 0, '应找到首页发音热身卡片');
+    for (const tone of content.pronunciation.tones) {
+      assert.ok(sectionText.includes(tone.example.vi), `发音热身应显示 tone.example.vi「${tone.example.vi}」`);
+    }
+    assert.ok(!/undefined|NaN|暂无|—/.test(sectionText), `发音热身不应出现兜底/占位文案：${sectionText.replace(/\s+/g, ' ')}`);
+    return content.pronunciation.tones.map((tone) => tone.example.vi).join(' / ');
+  });
+}
+
 const GROUP_RUNNERS = {
   practice: (ctx) => runPractice(ctx.page, ctx.siteBase, ctx.vocabByZh),
   vocabulary: runVocabulary,
   'lesson-practice': runLessonPractice,
+  pronunciation: runPronunciation,
 };
 
 async function main() {

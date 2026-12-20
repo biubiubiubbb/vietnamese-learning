@@ -277,3 +277,11 @@ harness 报红能力验证（均为临时改动，已还原）：
 - 发现并记录（未改产品行为与判分逻辑）：`apps/web/src/lib/quiz.ts` 的 `checkAnswer(input, answer, _mode)` 忽略 `mode`，统一走 `checkFill` 严格比对（保留声调）；`/practice` 的「补全声调」输入去调文本会判错并提示「字母对了，声调还没写对」。`web-practice.md` 已修正原先「判分允许不带声调」的不准确表述。
 - 功能页 `vocabulary.md`、`sentence-practice.md` 更新为 `自动验证：有`；README 统计更新为 9/11（82%）。
 - 实测：`node scripts/smoke-pages.mjs vocabulary lesson-practice` 8 项断言全过；`bash scripts/verify.sh` 退出码 0（VERIFY PASSED），覆盖率 `9/11（82%）`。
+
+### U18 发音与字母页断言
+
+- `scripts/smoke-pages.mjs` 新增 `pronunciation` 组：
+  - `/pronunciation`：「六个声调」区块恰好 6 行并逐项断言 `name` / `example.vi` / `example.zh` 与「记忆钩子」；「29 个字母」区块 29 张 `.word-card`；「易混音」含「最小对立体」且数量等于接口 `minimalPairs.length`（8）；「标调规则」含两个关键标题。
+  - 首页回归断言：「1 分钟发音热身」卡片展示六个声调的 `tone.example.vi`（ba / bá / bà / bả / bã / bạ），且不含 `undefined` / `NaN` / 占位兜底文案（覆盖早期 tone example 字段名写错的回归）。
+- `docs/feature-map/pronunciation.md` 更新为 `自动验证：有`；README 统计更新为 10/11（91%），待验证清单只剩 `mobile-learning`。
+- 实测：`node scripts/smoke-pages.mjs pronunciation` 2 项通过；`bash scripts/verify.sh` 退出码 0（VERIFY PASSED），覆盖率 `10/11（91%）`。

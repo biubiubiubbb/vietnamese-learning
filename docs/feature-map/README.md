@@ -17,7 +17,7 @@
 | 单元与课程浏览 | `docs/feature-map/curriculum.md` | `node scripts/smoke-runtime.mjs`、`node scripts/smoke-web.mjs` | 有 |
 | 词汇学习 | `docs/feature-map/vocabulary.md` | `node scripts/smoke-pages.mjs vocabulary` | 有 |
 | 句子练习 | `docs/feature-map/sentence-practice.md` | `node scripts/smoke-pages.mjs lesson-practice` | 有 |
-| 发音与字母 | `docs/feature-map/pronunciation.md` | `node scripts/smoke-runtime.mjs`（仅数据层） | 无 |
+| 发音与字母 | `docs/feature-map/pronunciation.md` | `node scripts/smoke-pages.mjs pronunciation` | 有 |
 | 音频 | `docs/feature-map/audio.md` | `node scripts/smoke-runtime.mjs` | 有 |
 | 复习与 Leitner 进度 | `docs/feature-map/review-leitner.md` | `npm test -w @viet/shared`、`node scripts/smoke-runtime.mjs` | 有 |
 | Web 练习 | `docs/feature-map/web-practice.md` | `npm test -w @viet/web`、`node scripts/smoke-pages.mjs practice` | 有 |
@@ -29,16 +29,15 @@
 ## 统计
 
 - 功能页总数：11
-- 有自动验证：9（`curriculum`、`vocabulary`、`sentence-practice`、`audio`、`review-leitner`、`web-practice`、`admin-backend`、`account-auth`、`mobile-api`）
-- 无自动验证：2（`pronunciation`、`mobile-learning`）
-- 自动验证覆盖率：9 / 11 = 82%（实时数字用 `node scripts/feature-map-coverage.mjs` 查看）
+- 有自动验证：10（`curriculum`、`vocabulary`、`sentence-practice`、`pronunciation`、`audio`、`review-leitner`、`web-practice`、`admin-backend`、`account-auth`、`mobile-api`）
+- 无自动验证：1（`mobile-learning`）
+- 自动验证覆盖率：10 / 11 = 91%（实时数字用 `node scripts/feature-map-coverage.mjs` 查看）
 
 ## 待验证清单（给主人的待办）
 
 按优先级排列，每一项都写清缺什么：
 
-1. **发音页 UI**（`pronunciation.md`）：缺 `/pronunciation` 六个声调、29 个字母、易混音、标调规则区块的渲染断言（现有只覆盖接口数据）。
-2. **移动端 App 界面**（`mobile-learning.md`）：缺 Expo 页面级自动化测试（登录 → 首页 → 学习地图 → 课次 → 复习 → 我的 的渲染/交互），目前只能人工在模拟器按用户路径检查；后端契约已由 `node scripts/smoke-runtime.mjs` 覆盖。
+1. **移动端 App 界面**（`mobile-learning.md`）：缺 Expo 页面级自动化测试（登录 → 首页 → 学习地图 → 课次 → 复习 → 我的 的渲染/交互），目前只能人工在模拟器按用户路径检查；后端契约已由 `node scripts/smoke-runtime.mjs` 覆盖。
 
 ## 验证工具速查
 
