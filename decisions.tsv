@@ -5,3 +5,6 @@ ts	phase	decision	why	evidence	result
 2026-12-20T14:55:00Z	U0	根 build 脚本纳入 @viet/mobile-api	根 build 原先漏掉 mobile-api，dist 缺失不会被发现	package.json	VERIFIED
 2026-12-20T14:55:00Z	U0	不引入 eslint、prettier、playwright 等新依赖，结构检查用 node 内置 test	保持零新依赖和可接受的启动时间，避免安装体积	scripts/check-structure.mjs（U2）	PENDING
 2026-12-20T14:55:00Z	U0	基线：verify.sh 在改动前全绿，17 项单测 + 12 项 runtime smoke + 2 项页面渲染，26.3s；人为破坏 typecheck、runtime 断言、页面断言均退出非 0	需要旧值作为后续每个单元的对照	docs/pstack-plan.md 第 6 节	VERIFIED
+2026-12-20T14:43:50Z	U1	contracts 的 PronunciationPayload 与 SentenceDetailDto.chunks 改为真实响应形状（ToneItemDto.example、SoundGroupDto.items、MinimalPairDto.pair、SentenceChunkDto[]）	旧类型让移动端读不存在的 exampleVi，且 chunks 类型撒谎	scripts/smoke-runtime.mjs 用旧字段 exampleVi 断言报红（声调示例缺少 example.vi），改回 example.vi 后通过	VERIFIED
+2026-12-20T14:43:50Z	U1	mobile-api 从 @viet/mobile-contracts/types 导入 DTO，删除本地重抄的 5 个接口与解释性注释	服务端不引用契约，类型漂移只能靠人眼发现；NodeNext 可用子路径 types 解析	删除 mapVocab.vi 后 npm run typecheck -w @viet/mobile-api 退出码 2（TS2741）；当前通过	VERIFIED
+2026-12-20T14:43:50Z	U1	移动端首页发音热身改读 tone.example.vi/zh（2 行行为修复，由 TypeScript 强制）	这是类型对齐暴露出的历史 bug，首页原先永远显示兜底文案	npm run typecheck 在修复前退出码 2（TS2551 exampleVi 不存在），修复后退出码 0；bash scripts/verify.sh VERIFY PASSED	VERIFIED

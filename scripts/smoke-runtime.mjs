@@ -201,6 +201,12 @@ async function main() {
       assert.equal(mobileContent.units[0].lessons[0].estimatedMinutes > 0, true);
       assert.equal(typeof mobileContent.units[0].lessons[0].goals[0], 'string');
       assert.ok(Object.keys(mobileContent.units[0]).includes('subtitle'));
+      const tone = mobileContent.pronunciation.tones[0];
+      assert.equal(typeof tone.name, 'string');
+      assert.ok(typeof tone.example?.vi === 'string' && tone.example.vi.length > 0, `声调示例缺少 example.vi：${JSON.stringify(tone).slice(0, 120)}`);
+      assert.ok(typeof tone.example?.zh === 'string' && tone.example.zh.length > 0, `声调示例缺少 example.zh：${JSON.stringify(tone).slice(0, 120)}`);
+      const pair = mobileContent.pronunciation.minimalPairs[0];
+      assert.ok(Array.isArray(pair.pair) && pair.pair.length > 0, '最小对立项缺少 pair 数组');
     });
 
     await check('GET /api/v1/content/lessons/:id 句子分块为结构化对象', async () => {

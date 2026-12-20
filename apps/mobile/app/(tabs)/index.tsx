@@ -42,8 +42,8 @@ export default function HomePage() {
 
   const tone = bundle.pronunciation?.tones?.[0];
   const toneName = tone?.name ?? '声调';
-  const toneVi = tone?.exampleVi ?? 'Xin chào';
-  const toneZh = tone?.exampleZh ?? '你好';
+  const toneVi = tone?.example.vi ?? 'Xin chào';
+  const toneZh = tone?.example.zh ?? '你好';
 
   return (
     <PaperScreen>

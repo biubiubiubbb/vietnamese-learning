@@ -95,8 +95,17 @@ export type Exercise =
       explain?: string;
     };
 
+export type ChunkRole = 'subject' | 'predicate' | 'object' | 'modifier' | 'time' | 'place' | 'particle';
+
+export interface SentenceChunkDto {
+  vi: string;
+  zh: string;
+  role: ChunkRole;
+  vocabId?: string;
+}
+
 export interface SentenceDetailDto extends SentenceDto {
-  chunks: string[];
+  chunks: SentenceChunkDto[];
   note?: string;
 }
 
@@ -113,13 +122,55 @@ export interface LessonDetailDto {
   sentences: SentenceDetailDto[];
 }
 
+export interface AlphabetItemDto {
+  letter: string;
+  name: string;
+  ipa: string;
+  zhApprox: string;
+  note?: string;
+}
+
+export interface ToneItemDto {
+  name: string;
+  mark: string;
+  sample: string;
+  contour: string;
+  zhFeel: string;
+  example: { vi: string; zh: string };
+}
+
+export interface SoundGroupItemDto {
+  sound: string;
+  ipa: string;
+  zhApprox: string;
+  example: { vi: string; zh: string };
+  note?: string;
+}
+
+export interface SoundGroupDto {
+  title: string;
+  items: SoundGroupItemDto[];
+}
+
+export interface MinimalPairDto {
+  pair: string[];
+  zh: string[];
+  point: string;
+}
+
+export interface ToneRuleDto {
+  title: string;
+  body: string;
+  examples?: { vi: string; zh: string }[];
+}
+
 export interface PronunciationPayload {
-  alphabet: { letter: string; name: string; ipa: string; zhApprox: string; note?: string }[];
-  tones: { key: string; name: string; mark: string; zh: string; exampleVi: string; exampleZh: string }[];
-  consonantGroups: { title: string; items: { vi: string; zh: string }[] }[];
-  vowelGroups: { title: string; items: { vi: string; zh: string }[] }[];
-  minimalPairs: { title: string; pairs: { a: string; b: string; zh: string }[] }[];
-  toneRules: { title: string; body: string; examples?: { vi: string; zh: string }[] }[];
+  alphabet: AlphabetItemDto[];
+  tones: ToneItemDto[];
+  consonantGroups: SoundGroupDto[];
+  vowelGroups: SoundGroupDto[];
+  minimalPairs: MinimalPairDto[];
+  toneRules: ToneRuleDto[];
 }
 
 export interface ContentBundleDto {

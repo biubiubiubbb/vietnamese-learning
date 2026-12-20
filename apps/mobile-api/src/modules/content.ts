@@ -1,92 +1,57 @@
 import express from 'express';
 import type { Request, Response } from 'express';
+import type {
+  ContentBundleDto,
+  Dialogue,
+  Exercise,
+  GrammarPoint,
+  LessonDetailDto,
+  LessonSummaryDto,
+  PronunciationPayload,
+  SentenceChunkDto,
+  SentenceDetailDto,
+  SentenceDto,
+  UnitDto,
+  VocabDto,
+} from '@viet/mobile-contracts/types';
 import { db, jsonParse } from '../db.js';
 
 type Row = any;
-
-/*
- * 以下 DTO 形状与 packages/mobile-contracts/src/types.ts 对齐（字段命名 camelCase）。
- * NodeNext 无法解析该包 exports 指向的 .ts 源文件，这里按同款形状本地声明。
- */
-
-export interface VocabDto {
-  id: string;
-  vi: string;
-  zh: string;
-  pos: string;
-  hanViet?: string;
-  example?: { vi: string; zh: string };
-  note?: string;
-  tags: string[];
-}
-
-export interface SentenceDto {
-  id: string;
-  lessonId: string;
-  order: number;
-  vi: string;
-  zh: string;
-  tag: string;
-}
-
-export interface LessonSummaryDto {
-  id: string;
-  unitId: string;
-  order: number;
-  title: string;
-  goals: string[];
-  estimatedMinutes: number;
-}
-
-export interface UnitDto {
-  id: string;
-  level: string;
-  order: number;
-  title: string;
-  subtitle: string;
-  lessons: LessonSummaryDto[];
-}
-
-const PRONUNCIATION_KEYS = [
-  'alphabet',
-  'tones',
-  'consonantGroups',
-  'vowelGroups',
-  'minimalPairs',
-  'toneRules',
-];
-
-export interface PronunciationPayload {
-  alphabet: unknown[];
-  tones: unknown[];
-  consonantGroups: unknown[];
-  vowelGroups: unknown[];
-  minimalPairs: unknown[];
-  toneRules: unknown[];
-}
 
 function fail(res: Response, status: number, code: string, message: string) {
   res.status(status).json({ error: { code, message } });
 }
 
+const EMPTY_PRONUNCIATION: PronunciationPayload = {
+  alphabet: [],
+  tones: [],
+  consonantGroups: [],
+  vowelGroups: [],
+  minimalPairs: [],
+  toneRules: [],
+};
+
 function getPronunciation(): PronunciationPayload {
-  const rows = db.prepare('SELECT key, payload FROM pronunciation').all() as Row[];
-  const map: Record<string, unknown[]> = Object.fromEntries(
-    rows.map((row) => [row.key, jsonParse(row.payload, [])]),
-  );
-  const out = {} as PronunciationPayload;
-  for (const key of PRONUNCIATION_KEYS) {
-    out[key as keyof PronunciationPayload] = map[key] ?? [];
-  }
-  return out;
+  const rows = db.prepare('SELECT key, payload FROM pronunciation').all() as Array<{ key: string; payload: string }>;
+  const raw = new Map(rows.map((row) => [row.key, row.payload]));
+  const parse = <K extends keyof PronunciationPayload>(key: K): PronunciationPayload[K] =>
+    jsonParse(raw.get(key), EMPTY_PRONUNCIATION[key]);
+  return {
+    alphabet: parse('alphabet'),
+    tones: parse('tones'),
+    consonantGroups: parse('consonantGroups'),
+    vowelGroups: parse('vowelGroups'),
+    minimalPairs: parse('minimalPairs'),
+    toneRules: parse('toneRules'),
+  };
 }
 
 function mapLessonSummary(row: Row): LessonSummaryDto {
   const goals = jsonParse<string[]>(row.goals, []);
   const vocabIds = jsonParse<string[]>(row.vocab_ids, []);
-  const grammar = jsonParse<any[]>(row.grammar, []);
-  const dialogues = jsonParse<any[]>(row.dialogues, []);
-  const exercises = jsonParse<any[]>(row.exercises, []);
+  const grammar = jsonParse<GrammarPoint[]>(row.grammar, []);
+  const dialogues = jsonParse<Dialogue[]>(row.dialogues, []);
+  const exercises = jsonParse<Exercise[]>(row.exercises, []);
   return {
     id: row.id,
     unitId: row.unit_id,
@@ -138,7 +103,7 @@ function mapSentence(row: Row): SentenceDto {
   };
 }
 
-function mapSentenceDetail(row: Row) {
+function mapSentenceDetail(row: Row): SentenceDetailDto {
   return {
     id: row.id,
     lessonId: row.lesson_id,
@@ -146,7 +111,7 @@ function mapSentenceDetail(row: Row) {
     vi: row.vi,
     zh: row.zh,
     tag: row.tag,
-    chunks: jsonParse<unknown[]>(row.chunks, []),
+    chunks: jsonParse<SentenceChunkDto[]>(row.chunks, []),
     ...(row.note ? { note: row.note } : {}),
   };
 }
@@ -167,12 +132,13 @@ export function createContentRouter(): express.Router {
     const sentences = db
       .prepare('SELECT * FROM sentences WHERE deleted_at IS NULL ORDER BY lesson_id, sort_order')
       .all() as Row[];
-    res.json({
+    const payload: ContentBundleDto = {
       units: units.map((row) => mapUnit(row, lessons)),
       vocab: vocab.map(mapVocab),
       sentences: sentences.map(mapSentence),
       pronunciation: getPronunciation(),
-    });
+    };
+    res.json(payload);
   });
 
   router.get('/content/units/:unitId', (req: Request, res: Response) => {
@@ -183,7 +149,8 @@ export function createContentRouter(): express.Router {
     const lessons = db
       .prepare('SELECT * FROM lessons WHERE unit_id = ? AND deleted_at IS NULL ORDER BY sort_order')
       .all(req.params.unitId) as Row[];
-    res.json(mapUnit(row, lessons));
+    const unit: UnitDto = mapUnit(row, lessons);
+    res.json(unit);
   });
 
   router.get('/content/lessons/:id', (req: Request, res: Response) => {
@@ -194,18 +161,19 @@ export function createContentRouter(): express.Router {
     const sentences = db
       .prepare('SELECT * FROM sentences WHERE lesson_id = ? AND deleted_at IS NULL ORDER BY sort_order')
       .all(req.params.id) as Row[];
-    res.json({
+    const detail: LessonDetailDto = {
       id: row.id,
       unitId: row.unit_id,
       order: row.sort_order,
       title: row.title,
       goals: jsonParse<string[]>(row.goals, []),
       vocabIds: jsonParse<string[]>(row.vocab_ids, []),
-      grammar: jsonParse<unknown[]>(row.grammar, []),
-      dialogues: jsonParse<unknown[]>(row.dialogues, []),
-      exercises: jsonParse<unknown[]>(row.exercises, []),
+      grammar: jsonParse<GrammarPoint[]>(row.grammar, []),
+      dialogues: jsonParse<Dialogue[]>(row.dialogues, []),
+      exercises: jsonParse<Exercise[]>(row.exercises, []),
       sentences: sentences.map(mapSentenceDetail),
-    });
+    };
+    res.json(detail);
   });
 
   router.get('/vocabulary', (req: Request, res: Response) => {
@@ -229,7 +197,8 @@ export function createContentRouter(): express.Router {
         return tags.every((tag) => rowTags.includes(tag));
       });
     }
-    res.json(rows.map(mapVocab));
+    const list: VocabDto[] = rows.map(mapVocab);
+    res.json(list);
   });
 
   return router;
