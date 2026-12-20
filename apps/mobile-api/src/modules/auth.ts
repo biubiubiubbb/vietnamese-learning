@@ -1,9 +1,16 @@
 import crypto from 'node:crypto';
 import express from 'express';
 import type { Request, Response } from 'express';
+import {
+  LOGIN_LIMIT_PER_HOUR,
+  RATE_LIMIT_WINDOW_MS,
+  REFRESH_LIMIT_PER_HOUR,
+  REGISTER_LIMIT_PER_HOUR,
+} from '../config.js';
 import { db, now } from '../db.js';
 import { signAccessToken } from '../jwt.js';
 import { requireAuth } from '../middleware/bearer.js';
+import { createIpRateLimiter, type RateLimitDecision } from '../middleware/rateLimit.js';
 
 type Row = any;
 
@@ -13,6 +20,13 @@ const LOCK_DURATION_MS = 15 * 60 * 1000;
 
 function fail(res: Response, status: number, code: string, message: string) {
   res.status(status).json({ error: { code, message } });
+}
+
+function rejectIfLimited(res: Response, decision: RateLimitDecision): boolean {
+  if (!decision.limited) return false;
+  res.setHeader('Retry-After', String(decision.retryAfter));
+  fail(res, 429, 'rate_limited', '操作过于频繁，请稍后再试');
+  return true;
 }
 
 export function hashPassword(password: string): string {
@@ -73,8 +87,13 @@ function issueSession(req: Request, userId: number, oldTokenHash?: string) {
 
 export function createAuthRouter(): express.Router {
   const router = express.Router();
+  const limitOptions = { windowMs: RATE_LIMIT_WINDOW_MS };
+  const registerLimiter = createIpRateLimiter({ limit: REGISTER_LIMIT_PER_HOUR, ...limitOptions });
+  const loginLimiter = createIpRateLimiter({ limit: LOGIN_LIMIT_PER_HOUR, ...limitOptions });
+  const refreshLimiter = createIpRateLimiter({ limit: REFRESH_LIMIT_PER_HOUR, ...limitOptions });
 
   router.post('/register', (req: Request, res: Response) => {
+    if (rejectIfLimited(res, registerLimiter(req.ip ?? 'unknown'))) return;
     const username = String(req.body?.username ?? '').trim();
     const password = String(req.body?.password ?? '');
     const displayName = String(req.body?.displayName ?? '').trim() || username;
@@ -99,6 +118,7 @@ export function createAuthRouter(): express.Router {
   });
 
   router.post('/login', (req: Request, res: Response) => {
+    if (rejectIfLimited(res, loginLimiter(req.ip ?? 'unknown'))) return;
     const username = String(req.body?.username ?? '').trim();
     const password = String(req.body?.password ?? '');
     const user = db
@@ -127,6 +147,7 @@ export function createAuthRouter(): express.Router {
   });
 
   router.post('/refresh', (req: Request, res: Response) => {
+    if (rejectIfLimited(res, refreshLimiter(req.ip ?? 'unknown'))) return;
     const refreshToken = String(req.body?.refreshToken ?? '');
     if (!refreshToken) return fail(res, 401, 'invalid_refresh_token', '刷新令牌无效');
     const tokenHash = crypto.createHash('sha256').update(refreshToken).digest('hex');
@@ -140,6 +161,14 @@ export function createAuthRouter(): express.Router {
       db.prepare('UPDATE mobile_refresh_tokens SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL')
         .run(now(), userId);
       return fail(res, 401, 'token_reused', '刷新令牌已失效，请重新登录');
+    }
+    const account = db.prepare('SELECT disabled FROM mobile_users WHERE id = ?').get(userId) as
+      | { disabled: number | boolean }
+      | undefined;
+    if (!account || account.disabled) {
+      db.prepare('UPDATE mobile_refresh_tokens SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL')
+        .run(now(), userId);
+      return fail(res, 403, 'account_disabled', '账号已被禁用，请联系管理员');
     }
     if (Number(row.expires_at) <= now()) {
       return fail(res, 401, 'expired', '登录已过期，请重新登录');

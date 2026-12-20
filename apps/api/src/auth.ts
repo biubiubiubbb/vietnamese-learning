@@ -27,10 +27,15 @@ export function ensureAdminUser() {
   const count = (db.prepare('SELECT COUNT(*) AS n FROM admin_users').get() as { n: number }).n;
   if (count > 0) return;
   const username = process.env.ADMIN_USERNAME ?? 'admin';
+  const passwordFromEnv = Boolean(process.env.ADMIN_PASSWORD);
   const password = process.env.ADMIN_PASSWORD ?? 'admin123';
   db.prepare('INSERT INTO admin_users (username, password_hash, created_at) VALUES (?, ?, ?)')
     .run(username, hashPassword(password), now());
-  console.log(`[admin] 已创建后台账号 ${username} / ${password}（可通过 ADMIN_USERNAME / ADMIN_PASSWORD 修改）`);
+  if (!passwordFromEnv && process.env.NODE_ENV === 'production') {
+    console.warn('[admin] NODE_ENV=production 且未设置 ADMIN_PASSWORD，已使用内置默认密码，请在部署环境显式设置');
+  }
+  const source = passwordFromEnv ? '环境变量 ADMIN_PASSWORD' : '内置默认密码（未设置 ADMIN_PASSWORD）';
+  console.log(`[admin] 管理员账号 ${username} 已就绪，密码来自${source}`);
 }
 
 export function parseCookies(header = '') {

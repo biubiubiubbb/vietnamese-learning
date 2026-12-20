@@ -5,6 +5,14 @@ const ACCESS_TTL_SECONDS = 30 * 60;
 
 let warnedDevSecret = false;
 
+/** 生产环境必须显式提供 JWT_SECRET，启动时就拦截，避免回退到开发默认密钥。 */
+export function assertJwtSecretConfigured(): void {
+  if (process.env.NODE_ENV === 'production' && !process.env.JWT_SECRET) {
+    console.error('[mobile-api] NODE_ENV=production 但未设置 JWT_SECRET，拒绝启动');
+    process.exit(1);
+  }
+}
+
 function getSecret(): string {
   const secret = process.env.JWT_SECRET;
   if (secret) return secret;

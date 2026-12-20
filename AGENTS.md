@@ -35,6 +35,14 @@
 - `apps/web/src/content` 下除 `live.ts` 外只能是 `export * from '@viet/shared/...'`。
 - Web、admin、mobile 代码禁止 `console.log/debug/info`。
 
+## 环境变量
+
+- `JWT_SECRET`（mobile-api）：`NODE_ENV=production` 时必须设置，未设置启动直接退出；开发环境回退到开发默认密钥并告警。
+- `CORS_ORIGINS`（逗号分隔）：mobile-api 缺省只允许已登记的本机前端来源 `http://localhost:5173`、`http://localhost:5174`、`http://localhost:8081` 及对应 `127.0.0.1` 地址，需要其他来源时显式配置该变量。
+- `MOBILE_REGISTER_LIMIT_PER_HOUR`（默认 10）、`MOBILE_LOGIN_LIMIT_PER_HOUR`（默认 30）、`MOBILE_REFRESH_LIMIT_PER_HOUR`（默认 60）：mobile-api 按 IP 的每小时额度，非法值回退默认。计数保存在进程内存里，多实例部署需在网关层统一限流。
+- `ADMIN_USERNAME` / `ADMIN_PASSWORD`（api）：首次启动创建管理员账号时使用。日志只提示账号已就绪和密码来源，不打印明文。内置默认密码只为兼容既有部署保留，生产环境必须显式设置 `ADMIN_PASSWORD`。
+- `NODE_ENV`：设为 `production` 时启用上述生产校验与告警。
+
 ## 其它约定
 
 - `apps/api` 与 `apps/mobile-api` 的行数据目前是 `any`（`type Row = any`），SQL 列名没有编译期保护。改表或改列时同步检查查询，并在 `scripts/smoke-runtime.mjs` 补断言。

@@ -1,5 +1,8 @@
 import './db.js';
 import { createApp } from './app.js';
+import { assertJwtSecretConfigured } from './jwt.js';
+
+assertJwtSecretConfigured();
 
 const PORT = Number(process.env.PORT ?? 3001);
 
