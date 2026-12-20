@@ -225,3 +225,23 @@ harness 报红能力验证（均为临时改动，已还原）：
 - 调用方改引用：api 的 `seed.ts`、`audio.ts`、`accounts.ts`、`translate.ts`、`index.ts`、`auth.ts` 与 mobile-api 的 `modules/auth.ts`、`modules/progress.ts` 改为从 `@viet/shared/server/db` 导入 `now`；`rows.ts` 边界解析与抛错语义未改动。
 - 结构检查新增 `shared-utils-single-source`：`packages/shared/` 之外出现 `now` / `jsonParse` / `createDbClient` 函数定义、`DbClient` / `DbStatement` 类型声明或 `new DatabaseSync` 即报红。
 - 测试：`packages/shared/src/server/db.test.ts` 验证 `createDbClient(':memory:')` 的 `exec` / `prepare` / `run` / `get` / `all` 与 `now()` 返回值；先写反例测试证明规则报红，再实现转绿。
+
+## 12. 功能地图与本地验证技能（U13 / U14）
+
+### 功能地图（U13）
+
+- 目录 `docs/feature-map/`：11 个功能页（单元与课程浏览、词汇学习、句子练习、发音与字母、音频、复习与 Leitner 进度、web 练习、admin 后台编辑、账号登录与注册、移动端学习流程、移动端 API）+ `README.md` 总入口。
+- 每页统一结构：`这个功能是什么` / `子功能` / `用户路径` / `验证入口` / `坑`；`验证入口` 第一行标记 `自动验证：有` 或 `自动验证：无`。
+- README 含功能清单表（功能、页面文件、验证入口、是否有自动验证）、统计与待验证清单。当前统计：有自动验证 6、无自动验证 5（覆盖率 6/11 = 55%）。
+
+### 本地验证技能与工具（U14）
+
+- `.claude/skills/verify-viet/SKILL.md`：项目本地 skill，写清何时使用、30 秒速查、四个服务的端口与启动命令、单条检查、完整 verify、数据库体检、部署前置与常见故障对照表。
+- `scripts/control-viet.mjs`：统一 CLI——
+  - `doctor [--root <dir>]`：Node 版本（>= 22.5）、依赖与 `@viet/*` workspace 链接、端口 8787/5173/5174/3001 占用（占用为 WARN）、四个构建产物缺失（FAIL）或源码更新于产物（WARN），每项给出下一步；有 FAIL 退出码 1。
+  - `up [--services api,web]` / `down` / `status`：后台启动与停止 `npm run dev:api` / `npm run dev:web`，pid 存 `.viet/run/*.pid`，日志存 `.viet/logs/*.log`，等待端口就绪后返回；只管理自己启动的 pid。
+  - `smoke <runtime|web>`：代理 `scripts/smoke-runtime.mjs` / `scripts/smoke-web.mjs`。
+  - `db [--path ...] [--in-place]`：代理 `scripts/check-db.mjs`。
+  - `verify`：代理 `bash scripts/verify.sh`；未知参数/缺参数打印用法并退出码 2。
+- `scripts/control-viet.test.mjs`（6 项）：doctor 成功路径、缺依赖与缺产物 FAIL 及下一步提示、过期/端口占用 WARN 不误判 FAIL、CLI 失败退出码 1、未知子命令/缺子命令/未知 smoke 组退出码 2 与用法提示、parseArgs 解析。
+- 实跑记录：`node scripts/control-viet.mjs doctor` 真实输出 10 项检查（Node/依赖/4 端口/4 产物），结果为 PASS（当时本机 8787 与 3001 已被其他进程占用，按设计只报 WARN）；`node scripts/control-viet.mjs smoke runtime` 通过。

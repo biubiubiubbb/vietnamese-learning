@@ -27,6 +27,8 @@
 
 只跑 `npm run build` 或 typecheck 不够：生产跑的是 dist 产物，页面必须真实渲染。
 
+按功能查验证入口见 `docs/feature-map/README.md`；本地起停服务、单条检查、数据库体检与常见故障排查见 `.claude/skills/verify-viet/SKILL.md` 与 `node scripts/control-viet.mjs --help`。
+
 ## 部署前检查
 
 - `node scripts/preflight.mjs`：按生产标准检查 `JWT_SECRET`（必须存在且不是 `mobile-dev-secret`）、`ADMIN_PASSWORD`（未设置会明确报弱默认 `admin123`）、`CORS_ORIGINS`（未设置会列出默认只放行的本机来源）、`MOBILE_*_LIMIT_PER_HOUR`（必须为正整数）、数据库文件与构建产物。逐项输出 `[PASS]` / `[FAIL]` / `[WARN]`，最后一行 `PREFLIGHT PASSED` 或 `PREFLIGHT FAILED`，有 FAIL 时退出码非 0。
