@@ -25,9 +25,9 @@ export function stripTones(s: string): string {
     .trim();
 }
 
-/** 按题目要求的严格/去声调模式判定答案。 */
-export function checkAnswer(input: string, answer: string, mode: 'exact' | 'toneless'): boolean {
-  return mode === 'toneless'
-    ? normalizeAnswer(input) === normalizeAnswer(answer)
-    : checkFill(input, answer);
+/**
+ * 判定输入答案。两种模式都按规范化后的文本比对，`toneless` 只用于提示「字母对、声调错」。
+ */
+export function checkAnswer(input: string, answer: string, _mode: 'exact' | 'toneless'): boolean {
+  return checkFill(input, answer);
 }

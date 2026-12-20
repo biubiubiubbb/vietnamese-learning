@@ -29,10 +29,8 @@ type Learning = {
   error: string | null;
   reload: () => Promise<void>;
   completeLesson: (lessonId: string) => Promise<void>;
-  saveScore: (lessonId: string, correct: number, total: number) => Promise<void>;
   gradeCard: (kind: ReviewKind, itemId: string, grade: ReviewGrade) => Promise<void>;
   resetProgress: () => Promise<void>;
-  refreshProgress: () => Promise<void>;
   unitProgress: (unitId: string) => number;
   dueReviewCards: () => ReviewCardDto[];
 };
@@ -104,20 +102,6 @@ export function LearningProvider({ children }: PropsWithChildren) {
     });
   }, []);
 
-  const saveScore = useCallback(async (lessonId: string, correct: number, total: number) => {
-    const score = await progressApi.saveScore(lessonId, correct, total);
-    setProgress((previous) => {
-      const base = previous ?? emptyProgress();
-      return {
-        ...base,
-        scores: {
-          ...base.scores,
-          [lessonId]: { correct: score.correct, total: score.total, submittedAt: score.submittedAt },
-        },
-      };
-    });
-  }, []);
-
   const gradeCard = useCallback(
     async (kind: ReviewKind, itemId: string, grade: ReviewGrade) => {
       const snapshot = progress?.reviewCards.find((card) => card.kind === kind && card.itemId === itemId);
@@ -164,11 +148,6 @@ export function LearningProvider({ children }: PropsWithChildren) {
     setProgress(emptyProgress());
   }, []);
 
-  const refreshProgress = useCallback(async () => {
-    const nextProgress = await progressApi.get();
-    setProgress(nextProgress);
-  }, []);
-
   const unitProgress = useCallback(
     (unitId: string) => {
       const unit = bundle?.units.find((item) => item.id === unitId);
@@ -195,10 +174,8 @@ export function LearningProvider({ children }: PropsWithChildren) {
         error,
         reload: load,
         completeLesson,
-        saveScore,
         gradeCard,
         resetProgress,
-        refreshProgress,
         unitProgress,
         dueReviewCards,
       }}

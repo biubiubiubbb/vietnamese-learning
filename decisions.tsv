@@ -12,3 +12,5 @@ ts	phase	decision	why	evidence	result
 2026-12-20T14:45:14Z	U2	web-content-reexport-only 放行 apps/web/src/content/live.ts，其余 content 文件只允许 export * from @viet/shared/*	live.ts 是真实的内容水合逻辑，其余 5 个文件是纯再导出兼容层	检查首跑报 live.ts 违规后收窄规则；反例测试覆盖塞逻辑的 vocab.ts	VERIFIED
 2026-12-20T14:45:14Z	U2	历史问题回归验证：用 7cc859b 的旧版 mobile-api content.ts 跑规则，报出本地重抄 VocabDto/PronunciationPayload 等违例	新规则必须在历史错误上验证能报红	scripts/check-structure.test.mjs 用例「能抓出改造前的历史 content.ts」通过	VERIFIED
 2026-12-20T14:45:33Z	U3	新增 .github/workflows/ci.yml，在 push main、PR 与手动触发时执行 npm ci && bash scripts/verify.sh；smoke-web 在 CI=true 时给 Chrome 加 --no-sandbox	让护栏在 PR 阶段生效，不只依赖本地自觉	YAML 用本地 yaml 解析器解析通过（jobs: verify）；本地 verify 通过	INCONCLUSIVE（本地无法验证远端 Actions，按要求不推送）
+2026-12-20T14:46:29Z	U4	删除 11 个全仓库 0 引用的符号：api 的 VOICE_LABELS/getPronunciationRow/PRONUNCIATION_KEYS；mobile 的 getRefreshToken/refreshProgress/saveScore 与 4 个未用端点封装	pstack 单向约束：没有调用方的抽象先删；移动端练习功能尚未实现，等有 UI 时再加	del 前 grep 计数见验证输出，删后均 0；bash scripts/verify.sh 退出码 0（VERIFY PASSED）	VERIFIED
+2026-12-20T14:46:29Z	U4	web checkAnswer 合并等价分支，保留签名，说明 toneless 只影响提示	exact 与 toneless 原实现行为相同，分支是误导性死代码	PracticePage 的 nearTone 逻辑未动；verify.sh 通过	VERIFIED

@@ -14,11 +14,6 @@ export const VOICES: Record<string, string> = {
   male: 'vi-VN-NamMinhNeural',
 };
 
-export const VOICE_LABELS: Record<string, string> = {
-  female: '女声',
-  male: '男声',
-};
-
 function escapeXml(text: unknown): string {
   return String(text)
     .replace(/&/g, '&amp;')

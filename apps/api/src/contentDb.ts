@@ -5,15 +5,6 @@ import { db, jsonParse } from './db';
 type Row = any;
 type WithDeleted = { deletedAt: number | null };
 
-const PRONUNCIATION_KEYS = [
-  'alphabet',
-  'tones',
-  'consonantGroups',
-  'vowelGroups',
-  'minimalPairs',
-  'toneRules',
-];
-
 export function mapUnit(row: Row): Omit<Unit, 'lessonIds'> & WithDeleted {
   return {
     id: row.id,
@@ -100,10 +91,6 @@ export function getContent() {
     sentences: sentenceRows.map(mapSentence),
     pronunciation: getPronunciation(),
   };
-}
-
-export function getPronunciationRow(key: string) {
-  return db.prepare('SELECT * FROM pronunciation WHERE key = ?').get(key);
 }
 
 export function savePronunciation(key: string, payload: unknown) {
@@ -304,5 +291,3 @@ export function getTrash() {
   const sentences = db.prepare('SELECT * FROM sentences WHERE deleted_at IS NOT NULL ORDER BY deleted_at DESC').all().map(mapSentence);
   return { units, lessons, vocab, sentences };
 }
-
-export { PRONUNCIATION_KEYS };
