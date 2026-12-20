@@ -12,6 +12,9 @@
     "typecheck": "tsc --noEmit",
     "test": "tsx --test src/*.test.ts"
   },
+  "dependencies": {
+    "@viet/shared": "*"
+  },
   "devDependencies": {
     "tsx": "^4.20.6",
     "typescript": "^5.8.0"

@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { Router } from 'express';
 import type { NextFunction, Request, Response } from 'express';
+import { leitnerDueAt, nextLeitnerBox } from '@viet/shared/leitner';
 import { db, now } from './db';
 import { getConfig } from './contentDb';
 import { cookieAttrs, hashPassword, parseCookies, verifyPassword } from './auth';
@@ -24,7 +25,6 @@ import {
 
 const USER_COOKIE = 'user_session';
 const DAY_MS = 24 * 60 * 60 * 1000;
-const BOX_DAYS = [0, 1, 2, 4, 7, 15];
 const LOCK_AFTER_FAILURES = 5;
 const LOCK_MS = 15 * 60 * 1000;
 const REGISTER_LIMIT = 10;
@@ -346,8 +346,8 @@ accountRouter.post('/progress/card', requireUser, (req: Request, res: Response) 
     .prepare('SELECT box FROM user_cards WHERE user_id = ? AND kind = ? AND item_id = ?')
     .get(user.id, kind, itemId);
   const prev = previousRaw === undefined ? undefined : parseCardBoxRow(previousRaw);
-  const box = grade === 'good' ? Math.min((prev?.box ?? 0) + 1, 5) : 1;
-  const due = now() + BOX_DAYS[box] * DAY_MS;
+  const box = nextLeitnerBox(prev?.box, grade);
+  const due = leitnerDueAt(now(), box);
   db.prepare(
     `INSERT INTO user_cards (user_id, kind, item_id, box, due) VALUES (?, ?, ?, ?, ?)
      ON CONFLICT(user_id, kind, item_id) DO UPDATE SET box = excluded.box, due = excluded.due`,

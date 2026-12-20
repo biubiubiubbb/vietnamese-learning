@@ -7,6 +7,7 @@ import type {
   ReviewGrade,
   ReviewKind,
 } from '@viet/mobile-contracts/types';
+import { leitnerDueAt, nextLeitnerBox } from '@viet/shared/leitner';
 import { db, now } from '../db.js';
 import {
   oneOf,
@@ -16,9 +17,6 @@ import {
   parseMobileScoreRow,
 } from '../rows.js';
 
-const DAY_MS = 24 * 60 * 60 * 1000;
-/** 五盒 Leitner 间隔：1 / 2 / 4 / 7 / 15 天。 */
-const BOX_DAYS = [1, 2, 4, 7, 15];
 const KINDS: readonly ReviewKind[] = ['vocab', 'sentence'];
 const GRADES: readonly ReviewGrade[] = ['again', 'good'];
 
@@ -134,9 +132,9 @@ export function createProgressRouter(): express.Router {
       .prepare('SELECT box FROM mobile_cards WHERE user_id = ? AND kind = ? AND item_id = ?')
       .get(userId, kind, itemId);
     const previous = previousRaw === undefined ? undefined : parseMobileCardBoxRow(previousRaw);
-    const box = grade === 'again' ? 1 : Math.min((previous?.box ?? 0) + 1, 5);
+    const box = nextLeitnerBox(previous?.box, grade);
     const gradedAt = now();
-    const dueAt = gradedAt + BOX_DAYS[box - 1] * DAY_MS;
+    const dueAt = leitnerDueAt(gradedAt, box);
     db.prepare(
       `INSERT INTO mobile_cards (user_id, kind, item_id, box, due_at, graded_at) VALUES (?, ?, ?, ?, ?, ?)
        ON CONFLICT(user_id, kind, item_id) DO UPDATE SET

@@ -9,9 +9,35 @@ const ALLOWED_WORKSPACE_DEPS = {
   api: ['@viet/shared'],
   web: ['@viet/shared'],
   admin: ['@viet/shared'],
-  'mobile-api': ['@viet/mobile-contracts'],
+  'mobile-api': ['@viet/mobile-contracts', '@viet/shared'],
   mobile: ['@viet/mobile-contracts'],
 };
+
+// 共享包之间允许的定向依赖：mobile-contracts 的 Leitner 适配层复用 shared 的唯一纯函数实现
+const ALLOWED_PACKAGE_CROSS_IMPORTS = {
+  'packages/mobile-contracts': ['@viet/shared/leitner'],
+};
+
+// Leitner 间隔算法的唯一实现归 packages/shared 所有；其他包只能导入/再导出
+const LEITNER_SINGLE_SOURCE_SCOPE = 'packages/shared/';
+const LEITNER_DEFINITION_PATTERNS = [
+  {
+    pattern: /\b(?:const|let|var)\s+[\w$]*(?:BOX_DAYS|INTERVAL_DAYS)[\w$]*\s*(?::[^=]+)?=/,
+    label: '本地间隔常量表',
+  },
+  {
+    pattern: /\b\[\s*[01]\s*,\s*2\s*,\s*4\s*,\s*7\s*,\s*15\s*\]/,
+    label: '本地间隔数组字面量',
+  },
+  {
+    pattern: /\bfunction\s+(?:nextCard|nextLeitnerBox|leitnerIntervalDays|leitnerDueAt)\b/,
+    label: '本地间隔计算函数',
+  },
+  {
+    pattern: /\b(?:const|let)\s+(?:nextCard|nextLeitnerBox|leitnerIntervalDays|leitnerDueAt)\s*=\s*(?:async\s*)?(?:\([^)]*\)|[A-Za-z_$][\w$]*)\s*=>/,
+    label: '本地间隔计算函数',
+  },
+];
 
 const CONTRACT_DTO_NAMES = [
   'AccountDto',
@@ -148,6 +174,8 @@ const RULES = [
         for (const { specifier, index } of importSpecifiers(file.text)) {
           const line = lineOf(file.text, index);
           if (!specifier.startsWith('./') && !specifier.startsWith('../')) {
+            const allowedCross = ALLOWED_PACKAGE_CROSS_IMPORTS[packageDir] ?? [];
+            if (specifier.startsWith('@viet/') && allowedCross.includes(specifier)) continue;
             violations.push({
               rule: this.id,
               file: file.path,
@@ -164,6 +192,30 @@ const RULES = [
               line,
               message: `共享包不得引用包外文件「${specifier}」`,
             });
+          }
+        }
+      }
+      return violations;
+    },
+  },
+  {
+    id: 'leitner-single-source',
+    description: 'Leitner 间隔计算只允许在 packages/shared 定义（唯一纯函数），其余包只能导入调用，不得自建间隔常量表或同名实现',
+    check({ files }) {
+      const violations = [];
+      for (const file of files) {
+        if (file.path.startsWith(LEITNER_SINGLE_SOURCE_SCOPE)) continue;
+        if (file.path.endsWith('.test.ts') || file.path.endsWith('.test.mjs')) continue;
+        for (const { pattern, label } of LEITNER_DEFINITION_PATTERNS) {
+          const match = pattern.exec(file.text);
+          if (match) {
+            violations.push({
+              rule: this.id,
+              file: file.path,
+              line: lineOf(file.text, match.index ?? 0),
+              message: `发现${label}「${match[0].trim()}」，请改为从 @viet/shared/leitner 导入`,
+            });
+            break;
           }
         }
       }

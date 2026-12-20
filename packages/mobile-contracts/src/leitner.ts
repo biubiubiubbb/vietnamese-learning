@@ -1,7 +1,7 @@
+import { leitnerDueAt, nextLeitnerBox } from '@viet/shared/leitner';
 import type { ReviewCardDto, ReviewGrade, ReviewKind } from './types';
 
-export const LEITNER_INTERVAL_DAYS = [1, 2, 4, 7, 15] as const;
-const DAY_MS = 24 * 60 * 60 * 1000;
+export { LEITNER_INTERVAL_DAYS } from '@viet/shared/leitner';
 
 type StoredReviewCard = Pick<ReviewCardDto, 'kind' | 'itemId' | 'box' | 'dueAt'>;
 
@@ -12,8 +12,8 @@ export function gradeReviewCard(
   grade: ReviewGrade,
   now = new Date(),
 ): ReviewCardDto {
-  const box = grade === 'again' ? 1 : Math.min((previous?.box ?? 0) + 1, 5) as 1 | 2 | 3 | 4 | 5;
-  const dueAt = new Date(now.getTime() + LEITNER_INTERVAL_DAYS[box - 1] * DAY_MS).toISOString();
+  const box = nextLeitnerBox(previous?.box, grade);
+  const dueAt = new Date(leitnerDueAt(now.getTime(), box)).toISOString();
   return { kind, itemId, box, dueAt };
 }
 

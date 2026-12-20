@@ -197,3 +197,13 @@ harness 报红能力验证（均为临时改动，已还原）：
 - 构建产物：`apps/api/dist/index.js`、`apps/web/dist/index.html`、`apps/admin/dist/index.html`、`apps/mobile-api/dist/index.js`。
 
 `scripts/preflight.test.mjs` 覆盖：全部就绪 PASS、缺 JWT_SECRET FAIL、JWT_SECRET 为开发默认值 FAIL、限流额度为负数/零/小数/非数字 FAIL、缺 ADMIN_PASSWORD 提示弱默认 FAIL、缺 CORS_ORIGINS FAIL、缺数据库或构建产物 FAIL、开发模式缺失项只 WARN 且 PASS。`scripts/verify.sh` 在 build 之后以 `--mode=dev` 跑一次轻量检查；`AGENTS.md` 的验证入口与新增的「部署前检查」小节已写入两个脚本的用法。
+
+## 11. 重复实现收敛
+
+### U10 Leitner 间隔收敛
+
+- 唯一实现：`packages/shared/src/leitner.ts`（`@viet/shared/leitner`），纯函数无副作用：`LEITNER_INTERVAL_DAYS = [1, 2, 4, 7, 15]`、`nextLeitnerBox(previousBox, grade)`（good 晋级、封顶 5；again 降回 1）、`leitnerIntervalDays(box)`、`leitnerDueAt(nowMs, box)`。
+- 迁移调用方：`apps/api/src/accounts.ts`、`apps/mobile-api/src/modules/progress.ts`、`apps/web/src/lib/progress.ts`、`packages/mobile-contracts/src/leitner.ts`（保留 `gradeReviewCard` / `orderReviewItems` 契约适配，内部委托 shared）；删除 4 份本地 `BOX_DAYS` / `LEITNER_INTERVAL_DAYS` 与内联计算。
+- `apps/mobile-api` 构建从 `tsc` 改为 `tsup`（`noExternal: ['@viet/shared']`、`removeNodeProtocol: false`），使 dist 自包含 shared 纯函数，运行时不再直接加载 `.ts` 源。
+- 结构检查新增 `leitner-single-source`：`packages/shared/` 之外出现 `BOX_DAYS` / `INTERVAL_DAYS` 常量表、`[0,1,2,4,7,15]` / `[1,2,4,7,15]` 字面量或 `nextCard` / `nextLeitnerBox` / `leitnerIntervalDays` / `leitnerDueAt` 定义即报红；`packages-stay-pure` 定向放行 `packages/mobile-contracts` → `@viet/shared/leitner`；`app-import-boundaries` 放行 `mobile-api` → `@viet/shared`。
+- 测试：`packages/shared/src/leitner.test.ts` 覆盖盒子晋级（1→2→3→4→5→5）、封顶、间隔 1/2/4/7/15 天与 again 降级回 1；`packages/mobile-contracts/src/leitner.test.ts` 保留契约层断言。

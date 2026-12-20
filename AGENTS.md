@@ -37,8 +37,9 @@
 - 禁止 `@ts-ignore`、`@ts-expect-error`、`@ts-nocheck`、`eslint-disable`、`as any`。
 - 所有 `apps/*/src`、`apps/*/app` 与 `packages/*/src` 禁止 `any` 类型。
 - 数据库查询返回 `unknown`，读取行数据必须经 `apps/api/src/rows.ts` 或 `apps/mobile-api/src/rows.ts` 的解析器转成行类型；字段缺失、类型不符或枚举越界会抛错（接口返回 500），不要用回退值静默继续。后台写入接口在边界校验枚举与 JSON 字段。
-- `packages/*` 只能相对导入包内文件，不得依赖外部模块。
-- 依赖白名单：`api` / `web` / `admin` 只能用 `@viet/shared`；`mobile` / `mobile-api` 只能用 `@viet/mobile-contracts`；禁止跨 app 相对导入。
+- `packages/*` 只能相对导入包内文件，不得依赖外部模块；唯一例外是 `packages/mobile-contracts` 可定向引用 `@viet/shared/leitner`（Leitner 纯函数唯一实现）。
+- Leitner 五盒间隔只允许在 `packages/shared/src/leitner.ts` 定义（`@viet/shared/leitner`），其余包不得自建间隔常量表或同名函数，一律导入调用；盒子晋级/降级与间隔计算都走 `nextLeitnerBox` / `leitnerIntervalDays` / `leitnerDueAt`。
+- 依赖白名单：`api` / `web` / `admin` 只能用 `@viet/shared`；`mobile` 只能用 `@viet/mobile-contracts`；`mobile-api` 可用 `@viet/mobile-contracts` 与 `@viet/shared`；禁止跨 app 相对导入。
 - `apps/mobile-api` 必须从 `@viet/mobile-contracts/types` 导入 DTO，不得本地重抄契约接口。响应形状以 contracts 为准。
 - `apps/web/src/content` 下除 `live.ts` 外只能是 `export * from '@viet/shared/...'`。
 - Web、admin、mobile 代码禁止 `console.log/debug/info`。
@@ -55,6 +56,7 @@
 
 - 改表或改列时同步更新 `rows.ts` 的行类型与解析器，并在 `scripts/smoke-runtime.mjs` 补断言。
 - 两个后端共用 SQLite：先启动 `api`（它负责建表与 seed），再启动 `mobile-api`。
+- `apps/mobile-api` 的 build 用 tsup 打包（`noExternal: ['@viet/shared']`），因为 `@viet/shared` 的 exports 指向 `.ts` 源，Node 无法在运行时直接加载。
 - 测试：api 与 mobile-api 用 `node --import tsx --test`，在测试内 spawn 真实服务；纯函数测试放在同目录 `*.test.mjs` / `*.test.ts`。
 - 先减法后加法：能删或复用就不再叠兼容层；没有调用方的抽象直接删。
 - 不轻易加依赖：先看 Node 内置能力或现有脚本能否覆盖。

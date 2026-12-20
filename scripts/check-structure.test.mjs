@@ -105,6 +105,20 @@ test('app-import-boundaries 拦截跨 app 导入与不允许的 @viet 包', () =
   });
 });
 
+test("app-import-boundaries 允许 mobile-api 引用 @viet/shared，但禁止 mobile 引用 @viet/shared，也禁止跨 app 相对导入", () => {
+  withRepo({
+    "apps/mobile-api/src/progress.ts": "import { nextLeitnerBox } from '@viet/shared/leitner';\nexport { nextLeitnerBox };\n",
+    "apps/mobile/app/index.tsx": "import { nextLeitnerBox } from '@viet/shared/leitner';\nexport { nextLeitnerBox };\n",
+    "apps/mobile-api/src/bad.ts": "import { readFileSync } from '../../api/src/db';\nexport { readFileSync };\n",
+  }, (dir) => {
+    const violations = violationsOf(dir, "app-import-boundaries");
+    assert.deepEqual(violations.map((item) => item.file).sort(), [
+      "apps/mobile-api/src/bad.ts",
+      "apps/mobile/app/index.tsx",
+    ]);
+  });
+});
+
 test('mobile-api-uses-contracts 拦截本地重抄契约类型与缺失的契约导入', () => {
   withRepo({
     'apps/mobile-api/src/modules/content.ts': [
@@ -134,6 +148,36 @@ test('mobile-api-uses-contracts 能抓出改造前的历史 content.ts', () => {
     assert.ok(violations.length >= 5, `旧版 content.ts 应报出多处违例，实际 ${violations.length}`);
     assert.ok(violations.some((item) => /VocabDto/.test(item.message)));
     assert.ok(violations.some((item) => /PronunciationPayload/.test(item.message)));
+  });
+});
+
+test("leitner 间隔计算只允许在 packages/shared，其他包出现间隔常量表或实现会报红", () => {
+  withRepo({
+    "apps/api/src/a.ts": "const BOX_DAYS = [0, 1, 2, 4, 7, 15];\nexport const x = BOX_DAYS;\n",
+    "apps/mobile-api/src/b.ts": "export const LEITNER_INTERVAL_DAYS = [1, 2, 4, 7, 15] as const;\n",
+    "apps/web/src/c.ts": "function nextCard(box: number) { return [1, 2, 4, 7, 15][box]; }\n",
+    "packages/shared/src/leitner.ts": "export const LEITNER_INTERVAL_DAYS = [1, 2, 4, 7, 15] as const;\n",
+  }, (dir) => {
+    const violations = violationsOf(dir, "leitner-single-source");
+    assert.deepEqual(violations.map((item) => item.file).sort(), [
+      "apps/api/src/a.ts",
+      "apps/mobile-api/src/b.ts",
+      "apps/web/src/c.ts",
+    ]);
+  });
+});
+
+test("packages-stay-pure 允许 mobile-contracts 引用共享的间隔实现，其余外部依赖仍报红", () => {
+  withRepo({
+    "packages/mobile-contracts/src/leitner.ts": "export { nextLeitnerBox } from '@viet/shared/leitner';\n",
+    "packages/mobile-contracts/src/bad.ts": "import { x } from '@viet/shared/curriculum';\n",
+    "packages/shared/src/bad.ts": "import { x } from '@viet/shared/leitner';\n",
+  }, (dir) => {
+    const violations = violationsOf(dir, "packages-stay-pure");
+    assert.deepEqual(violations.map((item) => item.file).sort(), [
+      "packages/mobile-contracts/src/bad.ts",
+      "packages/shared/src/bad.ts",
+    ]);
   });
 });
 
