@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import net from 'node:net';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -11,12 +12,22 @@ const REGISTER_LIMIT = 3;
 const LOGIN_LIMIT = 4;
 const REFRESH_LIMIT = 4;
 
+/** 向系统要一个临时空闲端口（监听 0 端口后立刻关闭），避免随机端口撞车导致偶发超时。 */
 function freePort() {
-  return 13000 + Math.floor(Math.random() * 1500);
+  return new Promise((resolve, reject) => {
+    const server = net.createServer();
+    server.unref();
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', () => {
+      const address = server.address();
+      const port = typeof address === 'object' && address ? address.port : 0;
+      server.close((error) => (error ? reject(error) : resolve(port)));
+    });
+  });
 }
 
-function startServer(env) {
-  const port = freePort();
+async function startServer(env) {
+  const port = await freePort();
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'viet-mobile-sec-'));
   const child = spawn(process.execPath, ['--import', 'tsx', 'src/index.ts'], {
     cwd: APP_DIR,
@@ -56,8 +67,20 @@ function startServer(env) {
       }
       throw new Error(`服务启动超时：${output}`);
     },
-    stop() {
-      child.kill('SIGTERM');
+    async stop() {
+      if (child.exitCode === null && child.signalCode === null) {
+        await new Promise((resolve) => {
+          const timer = setTimeout(() => {
+            child.kill('SIGKILL');
+            resolve();
+          }, 5000);
+          child.once('exit', () => {
+            clearTimeout(timer);
+            resolve();
+          });
+          child.kill('SIGTERM');
+        });
+      }
       fs.rmSync(dataDir, { recursive: true, force: true });
     },
   };
@@ -83,12 +106,12 @@ test.describe('mobile-api 安全基线', () => {
   let server;
 
   test.before(async () => {
-    server = startServer();
+    server = await startServer();
     await server.ready();
   });
 
-  test.after(() => {
-    server?.stop();
+  test.after(async () => {
+    await server?.stop();
   });
 
   test('注册按 IP 限流：第 MOBILE_REGISTER_LIMIT_PER_HOUR + 1 次返回 429', async () => {
@@ -147,7 +170,7 @@ test.describe('mobile-api 安全基线', () => {
 });
 
 test('refresh 遇到被禁用账号返回 403 account_disabled 并撤销其令牌', async () => {
-  const server = startServer({
+  const server = await startServer({
     MOBILE_LOGIN_LIMIT_PER_HOUR: '100',
     MOBILE_REFRESH_LIMIT_PER_HOUR: '100',
   });
@@ -171,12 +194,12 @@ test('refresh 遇到被禁用账号返回 403 account_disabled 并撤销其令�
     const again = await postJson(server.base, '/api/v1/auth/refresh', { refreshToken });
     assert.equal(again.status, 401, '禁用后旧 refresh token 应被撤销');
   } finally {
-    server.stop();
+    await server.stop();
   }
 });
 
 test('CORS 缺省只允许登记的本机前端来源，拒绝未知来源', async () => {
-  const server = startServer({ MOBILE_REGISTER_LIMIT_PER_HOUR: '100' });
+  const server = await startServer({ MOBILE_REGISTER_LIMIT_PER_HOUR: '100' });
   try {
     await server.ready();
     const allowed = await fetch(`${server.base}/api/v1/content`, {
@@ -189,12 +212,12 @@ test('CORS 缺省只允许登记的本机前端来源，拒绝未知来源', asy
     });
     assert.equal(denied.headers.get('access-control-allow-origin'), null);
   } finally {
-    server.stop();
+    await server.stop();
   }
 });
 
 test('CORS_ORIGINS 环境变量可覆盖白名单', async () => {
-  const server = startServer({ CORS_ORIGINS: 'https://app.example.com, https://admin.example.com' });
+  const server = await startServer({ CORS_ORIGINS: 'https://app.example.com, https://admin.example.com' });
   try {
     await server.ready();
     const allowed = await fetch(`${server.base}/api/v1/content`, {
@@ -207,7 +230,7 @@ test('CORS_ORIGINS 环境变量可覆盖白名单', async () => {
     });
     assert.equal(denied.headers.get('access-control-allow-origin'), null);
   } finally {
-    server.stop();
+    await server.stop();
   }
 });
 
@@ -218,7 +241,7 @@ test('NODE_ENV=production 且未设置 JWT_SECRET 时启动退出码非 0', asyn
     env: {
       ...process.env,
       DATA_DIR: dataDir,
-      PORT: String(freePort()),
+      PORT: String(await freePort()),
       NODE_ENV: 'production',
       JWT_SECRET: '',
     },

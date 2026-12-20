@@ -285,3 +285,9 @@ harness 报红能力验证（均为临时改动，已还原）：
   - 首页回归断言：「1 分钟发音热身」卡片展示六个声调的 `tone.example.vi`（ba / bá / bà / bả / bã / bạ），且不含 `undefined` / `NaN` / 占位兜底文案（覆盖早期 tone example 字段名写错的回归）。
 - `docs/feature-map/pronunciation.md` 更新为 `自动验证：有`；README 统计更新为 10/11（91%），待验证清单只剩 `mobile-learning`。
 - 实测：`node scripts/smoke-pages.mjs pronunciation` 2 项通过；`bash scripts/verify.sh` 退出码 0（VERIFY PASSED），覆盖率 `10/11（91%）`。
+
+### U19 修复偶发失败的 mobile-api 测试
+
+- `apps/mobile-api/test/security.test.mjs`：`freePort()` 从 `13000 + Math.random()*1500` 改为向系统申请临时空闲端口（`net.createServer().listen(0, '127.0.0.1')` 取 `address().port` 后 `close`），`startServer` 改为 async；`server.stop()` 改为 async，发送 SIGTERM 后等待子进程 `exit`（5 秒兜底 SIGKILL）再清理临时目录，确保端口与数据目录释放；所有调用点补 `await`。
+- 连续运行 5 次 `npm test -w @viet/mobile-api`：每次 11 tests / 11 pass / 0 fail。
+- 观察：`apps/mobile-api/test/rows.test.mjs` 仍有同类 `13600 + Math.random()*300` 随机端口写法，未在本轮改动；如后续出现偶发失败可按同样方式替换。
