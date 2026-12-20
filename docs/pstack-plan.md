@@ -182,3 +182,18 @@ harness 报红能力验证（均为临时改动，已还原）：
 行数分布：`units` 8、`lessons` 25、`vocab` 315、`sentences` 150、`pronunciation` 6、`config` 1、`audio_assets` 1990、`admin_users` 1；`admin_sessions`、`translate_cache`、`users` 系列 4 张表与 `mobile_*` 5 张表均为 0 行。
 
 `--in-place` 模式在同一数据库的只读副本（`chmod 444`）上验证通过，输出一致。
+
+## 10. 部署前置检查（U9）
+
+**脚本。** `node scripts/preflight.mjs` 默认按生产标准检查，逐项输出 `[PASS]` / `[FAIL]` / `[WARN]`，最后一行 `PREFLIGHT PASSED` 或 `PREFLIGHT FAILED`，有 FAIL 时退出码 1。`--mode=dev` 时生产项缺失只降级为 WARN（开发与 verify 用），显式配置的非法值仍然 FAIL。
+
+检查项：
+- `NODE_ENV`：是否 production。
+- `JWT_SECRET`：必须存在且不能是开发默认值 `mobile-dev-secret`。
+- `ADMIN_PASSWORD`：未设置时 FAIL 并明确提示会使用内置弱默认密码 `admin123`。
+- `CORS_ORIGINS`：已设置时列出解析后的来源；未设置时 FAIL 并列出默认只放行的本机来源（localhost / 127.0.0.1 的 5173、5174、8081）。
+- `MOBILE_REGISTER_LIMIT_PER_HOUR`、`MOBILE_LOGIN_LIMIT_PER_HOUR`、`MOBILE_REFRESH_LIMIT_PER_HOUR`：已设置时必须是正整数，否则 FAIL；未设置时提示默认值 10 / 30 / 60。
+- 数据库文件：`PREFLIGHT_DB_PATH`，否则 `DATA_DIR/app.db`，否则 `apps/api/data/app.db`；检查存在且可读。
+- 构建产物：`apps/api/dist/index.js`、`apps/web/dist/index.html`、`apps/admin/dist/index.html`、`apps/mobile-api/dist/index.js`。
+
+`scripts/preflight.test.mjs` 覆盖：全部就绪 PASS、缺 JWT_SECRET FAIL、JWT_SECRET 为开发默认值 FAIL、限流额度为负数/零/小数/非数字 FAIL、缺 ADMIN_PASSWORD 提示弱默认 FAIL、缺 CORS_ORIGINS FAIL、缺数据库或构建产物 FAIL、开发模式缺失项只 WARN 且 PASS。`scripts/verify.sh` 在 build 之后以 `--mode=dev` 跑一次轻量检查；`AGENTS.md` 的验证入口与新增的「部署前检查」小节已写入两个脚本的用法。

@@ -19,6 +19,14 @@ fi
 step "build"
 npm run build
 
+step "preflight (dev mode)"
+node scripts/preflight.mjs --mode=dev
+
+if [ -n "${VIET_DB_PATH:-}" ] || [ -f apps/api/data/app.db ]; then
+  step "database check (read-only)"
+  node scripts/check-db.mjs
+fi
+
 if [ -f scripts/check-structure.mjs ]; then
   step "structure check"
   node scripts/check-structure.mjs
