@@ -1,0 +1,150 @@
+# pstack 改造方案：越语学堂
+
+方法：`/Users/qin.qin/.orca/bots/ai/skills/pstack/SKILL.md`（poteto-mode、figure-it-out、how、why、architect、principle-*）。
+本文按 figure-it-out 的 Phase A（定框）和 Phase B（设计流程）组织。执行中的决定写在仓库根目录 `decisions.tsv`。
+
+## 1. 项目摸底
+
+**是什么，给谁用。** 面向中文母语者的越南语学习应用「越语学堂」，内容走河内音，覆盖发音、词汇、句子、语法、练习、Leitner 复习和进度。目前有面向学员的 Web SPA、Expo 移动端，以及给内容/客户运营用的中后台。
+
+**技术栈与模块边界**（npm workspaces，Node >= 22.5）：
+
+| 路径 | 职责 | 技术 |
+| --- | --- | --- |
+| `packages/shared` | 静态课程内容（8 单元 / 25 课 / 315 词 / 150 句）、发音数据、类型、全局 CSS | 纯数据 + 类型，无运行时依赖 |
+| `packages/mobile-contracts` | 移动端 DTO 类型 + Leitner 调度纯函数 | 纯 TS，有单测 |
+| `apps/api` | 主后端：内容、音频、翻译、客户账号（Cookie 会话）、管理员后台、回收站 | Express 5 + `node:sqlite`，tsx 开发 / tsup 打 dist，端口 8787 |
+| `apps/web` | 学习端 SPA | React 19 + Vite + react-router，端口 5173 |
+| `apps/admin` | 内容中后台 SPA | React 19 + Vite + hash router，端口 5174 |
+| `apps/mobile-api` | 移动端 API：JWT + refresh token 轮换、进度 | Express 5 + `node:sqlite`，与 `apps/api` 共用同一个 SQLite 文件，端口 3001 |
+| `apps/mobile` | Expo 移动端 | Expo Router / React Native |
+
+数据流：`apps/api` 首次启动时把 `packages/shared` 的静态内容和 `apps/web/public/audio/vi` 的 mp3 导入 SQLite（`DATA_DIR/app.db`，默认 `apps/api/data/`），Web 学习端启动时 `GET /api/content` 覆盖静态内容（失败则退回静态兜底）。`apps/mobile-api` 只读内容表，只写自己的 `mobile_*` 表。
+
+**怎么跑 / 测 / 构建 / 部署。**
+- 开发：`npm run dev`（api + web + admin），`mobile-api` 与 `mobile` 需单独启动。
+- 测试：`npm test` 只覆盖 `apps/api`（6 个，spawn 真实服务）、`apps/web`（8 个纯函数）、`mobile-contracts`（3 个）。`mobile-api`、`admin`、`web` 页面渲染无测试。
+- 构建：`npm run build` 原先只构建 api / web / admin，不含 mobile-api。
+- 部署：`railway.json` 指向 `@viet/api`（Railway 试用已到期，正迁 Oracle VPS，见项目记忆）；`.github/workflows/deploy-pages.yml` 只构建并发布 web + admin，不跑任何检查。
+
+**历史提交里的坑。**
+- `1cce617` / `058487d` / `a5ac2bd`：代理后注册限流误伤，三次修复（信任代理、解析 `TRUST_PROXY`、多级代理），已有回归测试。
+- `7d361cf`：回收站恢复产生孤儿课程导致首页崩溃，已有回归测试。
+- `c52ece7` + 相关提交：课程内容为空或单元数超过 8 时首页/地图白屏，已有纯函数测试。
+- `apps/api/tsup.config.ts` 注释记录了生产才暴露的 `node:` 前缀被剥离问题。说明「构建成功」不等于「产物能启动」。
+
+**现有文档。** 没有 `AGENTS.md`、`CLAUDE.md`、`README.md`。`DESIGN.md` 是视觉设计系统；`app-implementation-tasks.md` 是未勾选的验收清单；`prd-vietnamese-learning-app.html` 是产品 PRD。三者都不说明怎么运行和验证。`.uploads/` 有一张无引用的遗留截图。
+
+## 2. 现状问题（带证据）
+
+1. **契约类型与真实响应不符，且服务端不引用契约。**
+   - `packages/mobile-contracts/src/types.ts` 的 `PronunciationPayload` 写的是 `tones[].exampleVi / exampleZh`，真实响应（`apps/api/src/contentDb.ts:getPronunciation`、shared 的 `ToneItem`）是 `tones[].example.vi / zh`；`minimalPairs` 写的是 `pairs[]`，真实是 `{pair, zh, point}`。
+   - `apps/mobile-api/src/modules/content.ts:7-10` 注释说明 NodeNext 解析不了 contracts 的 `.ts` exports，于是在本地重抄了 5 个 DTO 接口，`package.json` 里对 `@viet/mobile-contracts` 的依赖其实没被 import。
+   - 已导致线上级 bug：`apps/mobile/app/(tabs)/index.tsx:43-46` 读 `tone.exampleVi`，真实字段不存在，首页发音热身永远显示兜底文案 `Xin chào / 你好`。
+   - `SentenceDetailDto.chunks: string[]` 真实是 `{vi, zh, role, vocabId?}[]`（实测 `l1-1` 第一句返回对象数组）。
+2. **同一规则多处重复实现。** Leitner 间隔 `[1,2,4,7,15]` 有 4 份（`apps/web/src/lib/progress.ts`、`apps/api/src/accounts.ts`、`apps/mobile-api/src/modules/progress.ts`、`packages/mobile-contracts/src/leitner.ts`）；密码哈希有 2 套格式（`apps/api/src/auth.ts` 的 `salt:hash`，`apps/mobile-api/src/modules/auth.ts` 的 `scrypt$salt$hash`）；账号表有 2 套（`users` 与 `mobile_users`）；`DbClient/jsonParse/now` 在 `apps/api/src/db.ts` 与 `apps/mobile-api/src/db.ts` 各一份；移动端 `messageOf` 4 份。
+3. **数据库行全是 `any`。** `apps/api/src/contentDb.ts` `type Row = any`，`apps/mobile-api/src/modules/{content,audio,progress,auth}.ts` 同样。SQL 列名写错只能运行时发现。
+4. **安全缺口。** `mobile-api` 注册/登录/刷新没有限流，`app.use(cors())` 全开，`/refresh` 不检查 `mobile_users.disabled`；`apps/api/src/auth.ts:33` 启动时把默认管理员密码打印到日志。
+5. **死代码与半成品。** `apps/api/src/tts.ts` `VOICE_LABELS`、`apps/api/src/contentDb.ts` `getPronunciationRow` 与 `PRONUNCIATION_KEYS` 无引用；`apps/mobile/src/api/client.ts` `getRefreshToken`、`apps/mobile/src/features/learning.tsx` `refreshProgress` / `saveScore`、`apps/mobile/src/api/endpoints.ts` `contentApi.unit/vocabulary`、`authApi.me/logout` 无调用方；`apps/mobile/app/(tabs)/practice.tsx:48` 卡片链接指向当前页自身；`apps/web/src/lib/quiz.ts:29-33` 的 `checkAnswer` 两个分支等价，`toneless` 名不副实。
+6. **验证缺口。** 根 `build` 不含 `mobile-api`；测试不启动构建产物；CI 只 build 不 typecheck/test；没有任何工具检查类型压制、跨包导入或契约漂移。
+
+## 3. 「防垃圾代码」的缺口
+
+只写在文档或脑子里的约束：
+
+- 改完要跑哪些检查，以及必须跑真实构建产物和真实页面。
+- `mobile-api` 与 `api` 共用同一个 SQLite 文件，启动顺序与表归属。
+- 各 app 之间不允许互相 import，`packages/*` 只能做纯数据和类型。
+- 移动端 DTO 的唯一定义在 `packages/mobile-contracts`。
+
+值得固化成检查的反复错误：
+
+| 反复出现的问题 | 现有保护 | 本次处理 |
+| --- | --- | --- |
+| 代理 / 限流配置（3 次提交） | 已有集成测试 | 纳入 `verify.sh` |
+| 空内容 / 越界导致白屏（多次） | 已有纯函数测试 | 纳入 `verify.sh` |
+| 构建成功但 dist 启动失败 | 无 | 运行时 smoke 启动 dist 产物 |
+| 类型撒谎、手抄 DTO | 无 | mobile-api 编译期引用 contracts；结构检查禁止重抄 DTO |
+| 类型压制、`any` 扩散到 UI | 无 | 结构检查，当前违例为 0 |
+| 跨包 / 跨 app 乱导入 | 无 | 结构检查，当前违例为 0 |
+
+## 4. Phase A：定框
+
+**定义完成（可证伪）。**
+
+- D1：在干净工作区执行 `bash scripts/verify.sh`，退出码 0；输出的最后一行是 `VERIFY PASSED`。任一检查被人为破坏时退出码非 0。
+- D2：改动前基线写入本文第 6 节，含命令、退出码、测试数、耗时。
+- D3：`node --test scripts/*.test.mjs` 覆盖每条结构规则。每条规则至少有一个合成反例证明会报红，且当前仓库扫描结果为 0 违例。
+- D4：`apps/mobile-api` 从 `@viet/mobile-contracts/types` 导入 DTO，不再本地声明同名接口。把 contracts 的 `PronunciationPayload.tones` 元素改成 `exampleVi` 时 `npm run typecheck` 退出码非 0；恢复后为 0。运行时 smoke 断言 `/api/v1/content` 的 `pronunciation.tones[0].example.vi` 为非空字符串。
+- D5：`AGENTS.md` 不超过 80 行，只含布局、验证入口、可被检查的硬约束；不写和代码不符的说明。
+- D6：死代码清理提交前后 `verify.sh` 均通过；被删符号全仓库引用数为 0。
+- D7：`decisions.tsv` 每个单元至少一行，`evidence` 填路径、SHA 或命令输出。
+
+判定只用 `VERIFIED` / `NOT VERIFIED` / `INCONCLUSIVE`，`INCONCLUSIVE` 不算通过。
+
+**范围与工作量。** 6 个单元，每个 15 到 40 分钟，共约 2 到 3 小时。不做：部署、Oracle VPS 迁移、拆并两套账号体系、移动端练习/进度产品功能、引入 eslint/prettier/playwright 等新依赖、改动主工作区。
+
+**Rigor 级别：高。** 改动横跨全部 5 个应用和 2 个共享包，影响之后所有 Agent 的验证方式，且主人是离线审阅。每单元独立提交，先跑检查再进下一个。
+
+## 5. Phase B：单元与检查（按风险排序）
+
+脚手架（验证与约束）：
+
+| 单元 | 内容 | 可执行检查 | 风险 |
+| --- | --- | --- | --- |
+| U0 脚手架 | `scripts/verify.sh`、`scripts/smoke-runtime.mjs`、`scripts/smoke-web.mjs`，根 `build` 纳入 `mobile-api` | `bash scripts/verify.sh` 退出码 0；人为制造 typecheck 错误、断言失败、页面文案缺失时均非 0 | 低 |
+| U1 契约护栏 | contracts 类型对齐真实响应；`mobile-api` 编译期引用 contracts；修复移动端首页发音热身字段；smoke 增加字段断言 | 先加断言跑到红；改 contracts 字段类型后 `npm run typecheck` 红 | 中（含 2 行行为修复） |
+| U2 结构检查 | `scripts/check-structure.mjs` + `scripts/check-structure.test.mjs`，接入 `verify.sh` | `node --test scripts/*.test.mjs` 全绿；每条规则反例报红；当前仓库 0 违例 | 低 |
+| U3 CI | `.github/workflows/ci.yml` 跑 `npm ci && bash scripts/verify.sh` | 本地只能做 YAML 语法与命令检查；远端运行需推送，本次不做 | 低 |
+
+清理（行为保持不变）：
+
+| 单元 | 内容 | 可执行检查 |
+| --- | --- | --- |
+| U4 死代码 | 删除第 2 节第 5 条列出的无引用导出；简化 `checkAnswer` 等价分支 | 删除前后 `verify.sh` 全绿；被删符号 grep 计数 0 |
+| U5 文档 | 新增简短 `AGENTS.md` | 行数 <= 80；文中命令逐条可运行；结构检查规则与文中约束一致 |
+
+产品改进（需要主人定方向，本次不做，见第 7 节）：移动端练习与成绩、两套账号、限流与 CORS、实时内容与静态题库一致性、Leitner/密码哈希单源化、API 层 `Row` 类型化。
+
+## 6. 基线（引入脚手架前，2026-12-20）
+
+在干净 worktree（`biubiubiubbb/pstack-refactor`，HEAD `7cc859b`）执行 `npm ci`（退出码 0）后：
+
+| 命令 | 退出码 | 结果 | 耗时 |
+| --- | --- | --- | --- |
+| `npm run typecheck` | 0 | 6 个 workspace 全部通过 | 7.1s |
+| `npm test` | 0 | api 6 通过，web 8 通过，mobile-contracts 3 通过，共 17 | 3.4s |
+| `npm run build` | 0 | api 391.71 KB，web 577.18 KB JS，admin 382.02 KB JS | 6.2s |
+| `npm run build -w @viet/mobile-api` | 0 | tsc 输出 dist | < 2s |
+
+注意：基线全绿，同时第 2 节第 1 条的类型撒谎（`tone.exampleVi`）在基线下不会被任何检查发现。这就是 U1 要先让 smoke 断言变红再修复的原因。
+
+引入 `scripts/verify.sh` 后对同一状态的基线：
+
+| 步骤 | 结果 |
+| --- | --- |
+| typecheck | 通过 |
+| test | 17 通过 |
+| build（含 mobile-api） | 通过 |
+| runtime smoke（dist 启动 api + mobile-api，真实 HTTP） | 12 项全部 ok |
+| web smoke（构建产物 + 无头 Chrome 渲染首页与 admin 登录页） | 2 项全部 ok |
+| 总计 | `VERIFY PASSED`，退出码 0，墙钟 26.3s |
+
+harness 报红能力验证（均为临时改动，已还原）：
+
+- 在 `apps/web/src/__red_probe.ts` 写入类型错误，`npm run typecheck` 退出码 2。
+- 把 smoke 断言 `defaultVoice === 'female'` 改成 `'male'`，`node scripts/smoke-runtime.mjs` 退出码 1，断言输出 `actual: 'female', expected: 'male'`。
+- 把 web smoke 期望文案 `今日复习` 改成不存在的字符串，`node scripts/smoke-web.mjs` 退出码 1，输出 `web 首页未渲染今日复习区`。
+
+## 7. 需要主人定方向的产品决策
+
+1. **两套账号体系。** Web 用 `users` + Cookie，移动端用 `mobile_users` + JWT，进度表各一套。要不要合并账号、共享学习进度。
+2. **`mobile-api` 安全基线。** 注册/登录限流额度、CORS 白名单、刷新时是否校验禁用状态、`JWT_SECRET` 生产配置方式、是否停止打印默认管理员密码。
+3. **移动端练习与成绩。** `apps/mobile/app/(tabs)/practice.tsx` 目前是入口占位，卡片链接指向自身，`saveScore` 无 UI 调用。练习形态和计分口径由产品定。
+4. **Web 练习题库来源。** `apps/web/src/pages/PracticePage.tsx` 直接读静态 `VOCAB` / `SENTENCES`，后台编辑不会反映到练习页；是否切到实时内容。
+5. **规则单源化。** Leitner 间隔、密码哈希、DB 封装是否收敛到一个共享包。这是跨包重构，行为上应保持不变，建议单独一轮。
+6. **API 数据边界。** `apps/api` 与 `apps/mobile-api` 的 `Row = any` 是否改为按表声明行类型并在边界解析。
+
+## 8. 执行记录
+
+见 `decisions.tsv`。各单元的落地结果与验证证据会追加到该文件。
