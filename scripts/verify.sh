@@ -43,5 +43,10 @@ node scripts/smoke-runtime.mjs
 step "web smoke (built site + headless Chrome)"
 node scripts/smoke-web.mjs
 
+if [ -f scripts/smoke-pages.mjs ]; then
+  step "page smoke (interactive pages + headless Chrome)"
+  node scripts/smoke-pages.mjs
+fi
+
 echo
 echo "VERIFY PASSED"

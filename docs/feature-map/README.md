@@ -20,7 +20,7 @@
 | 发音与字母 | `docs/feature-map/pronunciation.md` | `node scripts/smoke-runtime.mjs`（仅数据层） | 无 |
 | 音频 | `docs/feature-map/audio.md` | `node scripts/smoke-runtime.mjs` | 有 |
 | 复习与 Leitner 进度 | `docs/feature-map/review-leitner.md` | `npm test -w @viet/shared`、`node scripts/smoke-runtime.mjs` | 有 |
-| Web 练习 | `docs/feature-map/web-practice.md` | 无直接入口（进度写入由 `node scripts/smoke-runtime.mjs` 覆盖） | 无 |
+| Web 练习 | `docs/feature-map/web-practice.md` | `npm test -w @viet/web`、`node scripts/smoke-pages.mjs practice` | 有 |
 | Admin 后台编辑 | `docs/feature-map/admin-backend.md` | `node scripts/smoke-runtime.mjs`、`node scripts/smoke-web.mjs`、`npm test -w @viet/api` | 有 |
 | 账号登录与注册 | `docs/feature-map/account-auth.md` | `node scripts/smoke-runtime.mjs`、`npm test -w @viet/api`、`npm test -w @viet/mobile-api` | 有 |
 | 移动端学习流程 | `docs/feature-map/mobile-learning.md` | 无直接入口（仅 `npm run typecheck -w @viet/mobile`） | 无 |
@@ -29,24 +29,24 @@
 ## 统计
 
 - 功能页总数：11
-- 有自动验证：6（`curriculum`、`audio`、`review-leitner`、`admin-backend`、`account-auth`、`mobile-api`）
-- 无自动验证：5（`vocabulary`、`sentence-practice`、`pronunciation`、`web-practice`、`mobile-learning`）
-- 自动验证覆盖率：6 / 11 = 55%（实时数字用 `node scripts/feature-map-coverage.mjs` 查看）
+- 有自动验证：7（`curriculum`、`audio`、`review-leitner`、`web-practice`、`admin-backend`、`account-auth`、`mobile-api`）
+- 无自动验证：4（`vocabulary`、`sentence-practice`、`pronunciation`、`mobile-learning`）
+- 自动验证覆盖率：7 / 11 = 64%（实时数字用 `node scripts/feature-map-coverage.mjs` 查看）
 
 ## 待验证清单（给主人的待办）
 
 按优先级排列，每一项都写清缺什么：
 
-1. **Web 练习判分与页面交互**（`web-practice.md`）：缺 `apps/web/src/lib/quiz.ts` 的单测（`stripTones` / `checkAnswer` / `normalizeAnswer` 边界），以及 `/practice` 五种题型（`listen-word`、`listen-sentence`、`dictation`、`untoned`、`translate`）的渲染或端到端断言。
-2. **词汇页 UI**（`vocabulary.md`）：缺 `/vocabulary` 的搜索过滤、词条详情展开与「去复习」跳转的自动断言（现有只覆盖词条数据自洽）。
-3. **句子练习与影子跟读 UI**（`sentence-practice.md`）：缺 `/lesson/:lessonId/practice` 的答题、对错反馈、完成页断言，以及麦克风权限降级路径的验证。
-4. **发音页 UI**（`pronunciation.md`）：缺 `/pronunciation` 六个声调、29 个字母、易混音、标调规则区块的渲染断言（现有只覆盖接口数据）。
-5. **移动端 App 界面**（`mobile-learning.md`）：缺 Expo 页面级自动化测试（登录 → 首页 → 学习地图 → 课次 → 复习 → 我的 的渲染/交互），目前只能人工在模拟器按用户路径检查；后端契约已由 `node scripts/smoke-runtime.mjs` 覆盖。
+1. **词汇页 UI**（`vocabulary.md`）：缺 `/vocabulary` 的搜索过滤、词条详情展开与「去复习」跳转的自动断言（现有只覆盖词条数据自洽）。
+2. **句子练习与影子跟读 UI**（`sentence-practice.md`）：缺 `/lesson/:lessonId/practice` 的答题、对错反馈、完成页断言，以及麦克风权限降级路径的验证。
+3. **发音页 UI**（`pronunciation.md`）：缺 `/pronunciation` 六个声调、29 个字母、易混音、标调规则区块的渲染断言（现有只覆盖接口数据）。
+4. **移动端 App 界面**（`mobile-learning.md`）：缺 Expo 页面级自动化测试（登录 → 首页 → 学习地图 → 课次 → 复习 → 我的 的渲染/交互），目前只能人工在模拟器按用户路径检查；后端契约已由 `node scripts/smoke-runtime.mjs` 覆盖。
 
 ## 验证工具速查
 
 - `bash scripts/verify.sh`：全量验证（typecheck、单测、build、preflight dev、只读数据库体检、结构检查、功能地图覆盖率、runtime smoke、web smoke）。
 - `node scripts/control-viet.mjs doctor`：检查依赖、端口占用、构建产物新鲜度。
 - `node scripts/control-viet.mjs smoke runtime` / `node scripts/control-viet.mjs smoke web`：单独跑某个 smoke 组。
+- `node scripts/smoke-pages.mjs [practice|vocabulary|lesson-practice|pronunciation]`：无头 Chrome 交互式页面断言（`/practice`、`/vocabulary`、课次练习、`/pronunciation`）。
 - `node scripts/control-viet.mjs db`：只读数据库体检（`scripts/check-db.mjs`）。
 - `node scripts/preflight.mjs`：部署前生产配置检查。

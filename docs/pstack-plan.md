@@ -257,3 +257,13 @@ harness 报红能力验证（均为临时改动，已还原）：
 - `scripts/verify.sh` 在结构检查之后增加 `feature map coverage` 步骤；`AGENTS.md` 验证步骤与硬约束同步更新。
 - 当前统计：功能页 11，有自动验证 6、待验证 5，覆盖率 55%。待验证清单（给主人）：web-practice（`apps/web/src/lib/quiz.ts` 判分单测与 `/practice` 五种题型页面断言）、vocabulary（词汇页 UI）、sentence-practice（句子练习/影子跟读 UI）、pronunciation（发音页 UI）、mobile-learning（Expo 界面级自动化测试）。
 - 验证证据：`bash scripts/verify.sh` 退出码 0（VERIFY PASSED）；单测 14+11+8+3+8+37=81 全通过；结构检查 11 条规则 125 文件 0 违例；`node scripts/control-viet.mjs db --path <真实库>` 输出 20 表 2496 行 0 非法 `DB CHECK PASSED`；`node scripts/control-viet.mjs smoke web` 通过。
+
+## 14. 补齐功能地图自动验证
+
+### U16 Web 练习判分与题型验证
+
+- 新增 `apps/web/src/lib/quiz.test.mjs`（纳入 `npm test -w @viet/web`），4 项测试覆盖：`stripTones`（六个声调、ă/â/ơ/ư 附加符号、đ/Đ、大小写与空白、多音节、不去标点）、`normalizeAnswer`（大小写、首尾空白、首尾标点、连续空白、NFC、保留内部标点与声调）、`checkFill`（精确比对 + accept 备选 + 部分正确/多词/空串边界）、`checkAnswer`（`exact` 与 `toneless` 两种模式判定一致，无声调输入判错）。未改 `apps/web/src/lib/quiz.ts` 判分逻辑。
+- 新增 `scripts/lib-browser.mjs`：无头 Chrome 启动 + CDP 连接（Node 内置 `WebSocket`）与 `Page` 封装（导航、表达式求值、轮询等待、原生 setter 输入、按文本点击、Cookie 注入），并承接原 `smoke-web.mjs` 的 `findChrome` / `createSiteServer`（`smoke-web.mjs` 改为导入复用，行为不变）。
+- 新增 `scripts/smoke-pages.mjs`（先支持 `practice` 组，后续 U17/U18 扩展）：起 api 构建产物 + 静态站 + 无头 Chrome，注册账号注入 `user_session` Cookie，逐个跑 `/practice?mode=...` 五种题型：选择/输入答案并提交，断言对错反馈文案、答错展示正确答案、结束页「本组得分 X / N」与答对次数一致、「去复习」入口；「补全声调」输入去调文本断言判对或提示声调不对，「听写句子」乱填断言判错并展示正确答案，「中译越」按当前中文释义从 `/api/content` 反查越南语，唯一对应时断言判对。
+- `scripts/verify.sh` 在 web smoke 后新增 `page smoke` 步骤；`AGENTS.md` 验证步骤增至 10 步；`docs/feature-map/web-practice.md` 更新为 `自动验证：有` 并修正坑（真实现状：`checkAnswer` 严格比对含声调，`toneless` 模式只影响提示）；README 统计更新为 7/11（64%）。
+- 实测：`npm test -w @viet/web` 12 项通过；`node scripts/smoke-pages.mjs practice` 五种题型全部通过；`bash scripts/verify.sh` 退出码 0（VERIFY PASSED），覆盖率 `7/11（64%）`。
