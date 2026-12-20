@@ -147,4 +147,15 @@ harness 报红能力验证（均为临时改动，已还原）：
 
 ## 8. 执行记录
 
-见 `decisions.tsv`。各单元的落地结果与验证证据会追加到该文件。
+决策与证据逐行追加在 `decisions.tsv`。落地提交（按顺序）：
+
+| 单元 | 提交 | 内容 | 验证 |
+| --- | --- | --- | --- |
+| U0 | `4c8927a` | `scripts/verify.sh` + 两个 smoke 脚本 + 根 build 纳入 mobile-api + 本文档与决策日志 | 改动前 `VERIFY PASSED`，26.3s；人为破坏三项检查均退出非 0 |
+| U1 | `10e96db` | contracts 类型对齐真实响应；mobile-api 编译期引用 contracts；修复移动端首页 `tone.example.vi` | 修复前 `typecheck` 因 `exampleVi` 报 TS2551；两个反例（contracts 改字段、mapVocab 漏字段）均报红；改动后 `VERIFY PASSED` |
+| U2 | `c3e77e2` | `scripts/check-structure.mjs` 7 条规则 + `check-structure.test.mjs` 9 项反例测试 | 当前仓库 115 文件 0 违例；7cc859b 旧 content.ts 被抓出；`VERIFY PASSED` |
+| U3 | `64652b8` | `.github/workflows/ci.yml` | YAML 本地解析通过；远端未运行（未推送，INCONCLUSIVE） |
+| U4 | `5b1cd6c` | 删除 11 个 0 引用符号；简化 `checkAnswer` 等价分支 | 删除前后 `VERIFY PASSED`；被删符号 grep 计数 0 |
+| U5 | 本次提交 | 新增 `AGENTS.md`（45 行）与 `CLAUDE.md`（引用 AGENTS.md） | 行数 <= 80；文中命令均可运行 |
+
+未完成（需要主人定方向或另行排期）：第 7 节的产品决策；CI 远端实际运行；移动端页面级自动化验证（目前只覆盖 typecheck、契约与 mobile-api 运行时）。
