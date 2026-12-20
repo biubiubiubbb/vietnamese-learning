@@ -291,3 +291,17 @@ harness 报红能力验证（均为临时改动，已还原）：
 - `apps/mobile-api/test/security.test.mjs`：`freePort()` 从 `13000 + Math.random()*1500` 改为向系统申请临时空闲端口（`net.createServer().listen(0, '127.0.0.1')` 取 `address().port` 后 `close`），`startServer` 改为 async；`server.stop()` 改为 async，发送 SIGTERM 后等待子进程 `exit`（5 秒兜底 SIGKILL）再清理临时目录，确保端口与数据目录释放；所有调用点补 `await`。
 - 连续运行 5 次 `npm test -w @viet/mobile-api`：每次 11 tests / 11 pass / 0 fail。
 - 观察：`apps/mobile-api/test/rows.test.mjs` 仍有同类 `13600 + Math.random()*300` 随机端口写法，未在本轮改动；如后续出现偶发失败可按同样方式替换。
+
+### U20 移动端页面级验证
+
+- 新增 `scripts/smoke-mobile-web.mjs`：用 Expo 官方 web 导出（`npx expo export --clear --platform web --output-dir <临时目录>`，注入 `EXPO_PUBLIC_API_URL` 指向临时 mobile-api；必须 `--clear` 才会重新内联环境变量）→ 静态托管导出产物 → 无头 Chrome + CDP 驱动真实页面；同时起临时 api + mobile-api（共用临时 `DATA_DIR`，mobile-api 的 `CORS_ORIGINS` 放行静态站来源）。
+- 覆盖流程（6 项断言）：
+  - 未登录访问首页重定向登录页（`欢迎回来` / `越语学堂` / `出发学习`）；
+  - 注册新账号（填用户名/密码/昵称）→ 首页 `你好，网页同学`、`今日待复习`、`继续学习`、当前单元与课次；发音热身显示 `发音热身 · ngang 平声` 与 `tone.example.vi` / `tone.example.zh`，且不含兜底文案 `Xin chào`（移动端回归）；
+  - 学习 tab：学习地图 `第 1 站`、单元/课次标题、`进行中`；
+  - 课次页：`本课目标`、`听对话`/`语法贴士`、`本课新词`；
+  - 复习 tab：`剩 20 张` → 点卡片翻面（`释义`、`记得住吗？`）→ 点「记住了」→ `剩 19 张`；
+  - 我的 tab：`@smoke_mobile_web`、`按单元进度`、统计项。
+- 已知未覆盖细项写入 `docs/feature-map/README.md` 待验证清单：移动端练习 tab、退出登录（RN Web `Alert.alert`）、音频播放、真实录音。
+- `scripts/verify.sh` 末尾新增 `mobile web smoke` 步骤；`AGENTS.md` 验证步骤增至 11 步；`verify-viet` 技能速查补充页面级 smoke；`docs/feature-map/mobile-learning.md` 更新为 `自动验证：有`；覆盖率重新计算为 **11/11（100%）**。
+- 实测：`node scripts/smoke-mobile-web.mjs` 6 项全过；`node scripts/feature-map-coverage.mjs` 输出 `功能地图自动验证覆盖率：11/11（100%）`；`bash scripts/verify.sh` 退出码 0（VERIFY PASSED）。

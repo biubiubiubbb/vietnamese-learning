@@ -23,21 +23,24 @@
 | Web 练习 | `docs/feature-map/web-practice.md` | `npm test -w @viet/web`、`node scripts/smoke-pages.mjs practice` | 有 |
 | Admin 后台编辑 | `docs/feature-map/admin-backend.md` | `node scripts/smoke-runtime.mjs`、`node scripts/smoke-web.mjs`、`npm test -w @viet/api` | 有 |
 | 账号登录与注册 | `docs/feature-map/account-auth.md` | `node scripts/smoke-runtime.mjs`、`npm test -w @viet/api`、`npm test -w @viet/mobile-api` | 有 |
-| 移动端学习流程 | `docs/feature-map/mobile-learning.md` | 无直接入口（仅 `npm run typecheck -w @viet/mobile`） | 无 |
+| 移动端学习流程 | `docs/feature-map/mobile-learning.md` | `node scripts/smoke-mobile-web.mjs` | 有 |
 | 移动端 API | `docs/feature-map/mobile-api.md` | `node scripts/smoke-runtime.mjs`、`npm test -w @viet/mobile-api` | 有 |
 
 ## 统计
 
 - 功能页总数：11
-- 有自动验证：10（`curriculum`、`vocabulary`、`sentence-practice`、`pronunciation`、`audio`、`review-leitner`、`web-practice`、`admin-backend`、`account-auth`、`mobile-api`）
-- 无自动验证：1（`mobile-learning`）
-- 自动验证覆盖率：10 / 11 = 91%（实时数字用 `node scripts/feature-map-coverage.mjs` 查看）
+- 有自动验证：11（全部功能页）
+- 无自动验证：0
+- 自动验证覆盖率：11 / 11 = 100%（实时数字用 `node scripts/feature-map-coverage.mjs` 查看）
 
 ## 待验证清单（给主人的待办）
 
-按优先级排列，每一项都写清缺什么：
+功能地图中已没有标记 `自动验证：无` 的功能页。以下是页面内尚未覆盖的细项，按优先级排列：
 
-1. **移动端 App 界面**（`mobile-learning.md`）：缺 Expo 页面级自动化测试（登录 → 首页 → 学习地图 → 课次 → 复习 → 我的 的渲染/交互），目前只能人工在模拟器按用户路径检查；后端契约已由 `node scripts/smoke-runtime.mjs` 覆盖。
+1. **移动端练习 tab 与退出登录**（`mobile-learning.md`）：`node scripts/smoke-mobile-web.mjs` 覆盖了登录/注册、首页、学习地图、课次、复习、我的；练习 tab 页面渲染、退出登录（RN Web 上 `Alert.alert` 确认按钮无法用 DOM 点击驱动）尚未断言。
+2. **音频播放与真实语音**：所有页面 smoke 只断言音频按钮/索引/字节，不验证真实发声（无头 Chrome 无语音设备）。
+3. **Web 练习「补全声调」判分行为**：`apps/web/src/lib/quiz.ts` 的 `checkAnswer` 忽略 `toneless` 模式（严格比对含声调），与移动端练习页文案「可以不带声调」不一致；如产品决定要宽松判分，需要改代码并同步测试与文档。
+4. **其他页面的视觉/响应式与浏览器兼容**：当前只覆盖 Chromium 无头渲染。
 
 ## 验证工具速查
 
@@ -45,5 +48,6 @@
 - `node scripts/control-viet.mjs doctor`：检查依赖、端口占用、构建产物新鲜度。
 - `node scripts/control-viet.mjs smoke runtime` / `node scripts/control-viet.mjs smoke web`：单独跑某个 smoke 组。
 - `node scripts/smoke-pages.mjs [practice|vocabulary|lesson-practice|pronunciation]`：无头 Chrome 交互式页面断言（`/practice`、`/vocabulary`、课次练习、`/pronunciation`）。
+- `node scripts/smoke-mobile-web.mjs`：Expo web 导出 + 无头 Chrome 驱动移动端页面（登录 → 注册 → 首页 → 学习地图 → 课次 → 复习 → 我的）。
 - `node scripts/control-viet.mjs db`：只读数据库体检（`scripts/check-db.mjs`）。
 - `node scripts/preflight.mjs`：部署前生产配置检查。

@@ -26,6 +26,7 @@
 8. `node scripts/smoke-runtime.mjs`：用 dist 产物启动 api 与 mobile-api，发真实 HTTP 请求
 9. `node scripts/smoke-web.mjs`：静态托管构建产物，用无头 Chrome 断言首页和 admin 登录页真实渲染
 10. `node scripts/smoke-pages.mjs`：无头 Chrome 交互式页面断言（`/practice` 五种题型、`/vocabulary`、课次练习、`/pronunciation`）
+11. `node scripts/smoke-mobile-web.mjs`：Expo web 导出 + 无头 Chrome 驱动移动端页面流程（登录/注册、首页、学习地图、课次、复习、我的）
 
 只跑 `npm run build` 或 typecheck 不够：生产跑的是 dist 产物，页面必须真实渲染。
 

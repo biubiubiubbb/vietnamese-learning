@@ -48,5 +48,10 @@ if [ -f scripts/smoke-pages.mjs ]; then
   node scripts/smoke-pages.mjs
 fi
 
+if [ -f scripts/smoke-mobile-web.mjs ]; then
+  step "mobile web smoke (expo export + headless Chrome)"
+  node scripts/smoke-mobile-web.mjs
+fi
+
 echo
 echo "VERIFY PASSED"

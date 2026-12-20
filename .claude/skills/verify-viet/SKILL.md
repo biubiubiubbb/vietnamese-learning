@@ -21,6 +21,7 @@ description: 验证越语学堂（vietnamese-learning）的改动时使用：查
 | 起/停本地 api 与 web | `node scripts/control-viet.mjs up` / `node scripts/control-viet.mjs down` |
 | 服务状态 | `node scripts/control-viet.mjs status` |
 | 单独跑 smoke | `node scripts/control-viet.mjs smoke runtime` 或 `node scripts/control-viet.mjs smoke web` |
+| 页面级 smoke（web 交互 / 移动端） | `node scripts/smoke-pages.mjs` / `node scripts/smoke-mobile-web.mjs`（需先 `npm run build`，移动端会自动 `expo export`） |
 | 只读体检数据库 | `node scripts/control-viet.mjs db`（等价 `node scripts/check-db.mjs`） |
 | 部署前置检查 | `node scripts/preflight.mjs`（开发模式加 `--mode=dev`） |
 | 结构检查 | `node scripts/check-structure.mjs` |

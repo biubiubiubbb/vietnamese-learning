@@ -25,13 +25,21 @@ Expo 客户端的学习主流程：登录/注册 → 首页继续学习与今日
 
 ## 验证入口
 
-- 自动验证：无（Expo 界面没有自动化渲染/交互测试，无法在无模拟器环境断言页面；后端接口与纯函数另有覆盖）。
-- 现有相关：
-  - `npm run typecheck -w @viet/mobile` — 移动端 TypeScript 类型检查。
-  - `npm test -w @viet/mobile-contracts` — 复习卡评分与排序纯函数（`gradeReviewCard` / `orderReviewItems`）。
-  - `node scripts/smoke-runtime.mjs` — 移动端 API 段（注册、内容、进度、音频、refresh 轮换）覆盖 App 依赖的后端契约。
-  - `apps/mobile/app/(tabs)/learn.tsx` 节点坐标由 `apps/web/src/lib/mapPositions.test.mjs` 同源逻辑覆盖（纯函数）。
-- 缺少：移动端页面级自动化测试（Expo 渲染或 E2E）；当前需人工用模拟器按上述用户路径检查。
+- 自动验证：有。
+- `node scripts/smoke-mobile-web.mjs` — 用 Expo 官方 web 导出 + 无头 Chrome 跑移动端页面级流程（`expo export --clear --platform web` 并注入 `EXPO_PUBLIC_API_URL` 指向临时 mobile-api；临时 api + mobile-api 共用临时 DATA_DIR，mobile-api 的 `CORS_ORIGINS` 放行静态站来源）：
+  - 未登录访问首页重定向到登录页（`欢迎回来`、`越语学堂`、`出发学习`）；
+  - 点「还没有账号？去注册」填用户名/密码/昵称注册 → 首页显示 `你好，网页同学`、`今日待复习`、`继续学习`、当前单元与 `第 1 课 · 课次标题`；
+  - 首页发音热身回归：显示 `发音热身 · ngang 平声` 与 `tone.example.vi` / `tone.example.zh`（如 `ba` / `(三 / 爸爸)`），且页面不含兜底文案 `Xin chào`；
+  - 学习 tab：学习地图显示 `第 1 站`、单元标题、课次标题与 `进行中`；
+  - 点课次进入课次页：显示 `本课目标`、`听对话`/`语法贴士`、`本课新词`；
+  - 复习 tab：`剩 20 张` 卡片，点卡片翻面出现 `释义` / `记得住吗？`，点「记住了」后变为 `剩 19 张`；
+  - 我的 tab：显示 `@smoke_mobile_web`、`按单元进度` 与 `已完成课次` / `今日待复习` / `平均正确率` 统计。
+- `npm run typecheck -w @viet/mobile` — 移动端 TypeScript 类型检查。
+- `npm test -w @viet/mobile-contracts` — 复习卡评分与排序纯函数（`gradeReviewCard` / `orderReviewItems`）。
+- `node scripts/smoke-runtime.mjs` — 移动端 API 段（注册、内容、进度、音频、refresh 轮换）覆盖 App 依赖的后端契约。
+- `apps/mobile/app/(tabs)/learn.tsx` 节点坐标由 `apps/web/src/lib/mapPositions.test.mjs` 同源逻辑覆盖（纯函数）。
+- 页面内尚未断言的细项：练习 tab 页面渲染、退出登录（RN Web 上 `Alert.alert` 的确认按钮无法用 DOM 点击驱动）、音频播放、真实麦克风录音。
+- `bash scripts/verify.sh` — 完整验证入口（包含以上全部）。
 
 ## 坑
 
@@ -40,3 +48,5 @@ Expo 客户端的学习主流程：登录/注册 → 首页继续学习与今日
 - `apps/mobile-api` 生产环境必须设置 `JWT_SECRET`，开发默认 `mobile-dev-secret`。
 - 移动端进度接口用 Bearer access token；token 过期要用 refresh token 换新，旧 refresh token 会被轮换失效。
 - 移动端首页声调示例字段是 `example.vi` / `example.zh`，不是 `vi` / `zh`。
+- 移动端页面 smoke 依赖 Expo web 导出：`expo export --platform web` 需要 `--clear` 才会读取新的 `EXPO_PUBLIC_API_URL`（Metro 缓存会沿用旧内联值）；导出产物写到临时目录，不进仓库。
+- RN Web 把 `TextInput` 渲染成 `<input>`（可用 placeholder 选择），`Pressable` 渲染成可点击 `div`，tab 栏用 `role="tab"`；输入必须走原生 setter + `input` 事件，直接改 `value` React 不感知。
