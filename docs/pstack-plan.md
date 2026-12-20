@@ -159,3 +159,26 @@ harness 报红能力验证（均为临时改动，已还原）：
 | U5 | 本次提交 | 新增 `AGENTS.md`（45 行）与 `CLAUDE.md`（引用 AGENTS.md） | 行数 <= 80；文中命令均可运行 |
 
 未完成（需要主人定方向或另行排期）：第 7 节的产品决策；CI 远端实际运行；移动端页面级自动化验证（目前只覆盖 typecheck、契约与 mobile-api 运行时）。
+
+## 9. 风险与数据库体检（U8）
+
+**风险：旧数据库兼容性。** U7 把读取改成严格解析后，旧库中任何字段类型不符、枚举越界或损坏的 JSON 都会让接口返回 500。因此部署前必须对目标数据库跑一次体检。
+
+**脚本。** `node scripts/check-db.mjs [数据库路径]`，路径也可用 `--path` 或环境变量 `VIET_DB_PATH`，默认指向仓库内 `apps/api/data/app.db`。
+- 默认先把数据库连同 `-wal` / `-shm` 复制到临时目录，再以 `readOnly: true` 打开副本检查；源库只被字节读取，不会被打开写入，也不做迁移。
+- `--in-place` 直接以 `readOnly: true` 打开原库（SQLite 只读连接不会写入）。
+- 逐表调用 `apps/api/src/rows.ts` 与 `apps/mobile-api/src/rows.ts` 的行解析器（字段类型、枚举、JSON 字段），输出每张表行数、非法行清单（表名、主键、字段、实际值、期望）与结论 `DB CHECK PASSED` / `DB CHECK FAILED`。
+- 退出码：0 全部合法；1 存在非法行；2 数据库不存在或无法打开。
+
+**真实数据库体检结果（2026-12-20）。** 对象：`/Users/qin.qin/orca/vietnamese-learning/apps/api/data/app.db`（临时副本模式；运行前后源库与 `-wal` / `-shm` 的修改时间未变化）。
+
+| 项 | 结果 |
+| --- | --- |
+| 表数量 | 20（全部有解析器，无未覆盖表） |
+| 总行数 | 2496 |
+| 非法行 | 0 |
+| 结论 | `DB CHECK PASSED`，退出码 0 |
+
+行数分布：`units` 8、`lessons` 25、`vocab` 315、`sentences` 150、`pronunciation` 6、`config` 1、`audio_assets` 1990、`admin_users` 1；`admin_sessions`、`translate_cache`、`users` 系列 4 张表与 `mobile_*` 5 张表均为 0 行。
+
+`--in-place` 模式在同一数据库的只读副本（`chmod 444`）上验证通过，输出一致。

@@ -1,15 +1,12 @@
 import express from 'express';
 import type { Request, Response } from 'express';
 import type {
-  ChunkRole,
   ContentBundleDto,
-  ContentLevel,
   Dialogue,
   Exercise,
   GrammarPoint,
   LessonDetailDto,
   LessonSummaryDto,
-  PartOfSpeech,
   PronunciationPayload,
   SentenceChunkDto,
   SentenceDetailDto,
@@ -19,50 +16,25 @@ import type {
 } from '@viet/mobile-contracts/types';
 import { db } from '../db.js';
 import {
+  CHUNK_ROLES,
+  CONTENT_LEVELS,
+  PARTS_OF_SPEECH,
+  SENTENCE_TAGS,
   oneOf,
   parseJsonArray,
   parseLessonRow,
   parsePronunciationRow,
+  parseRow,
   parseSentenceRow,
   parseStringArray,
   parseUnitRow,
   parseVocabRow,
-  parseRow,
   type LessonRow,
 } from '../rows.js';
 
 function fail(res: Response, status: number, code: string, message: string) {
   res.status(status).json({ error: { code, message } });
 }
-
-const CONTENT_LEVELS: readonly ContentLevel[] = ['A1', 'A2'];
-
-const PARTS_OF_SPEECH: readonly PartOfSpeech[] = [
-  'n',
-  'v',
-  'adj',
-  'adv',
-  'pron',
-  'num',
-  'clf',
-  'prep',
-  'conj',
-  'part',
-  'phrase',
-];
-
-type SentenceTagDto = SentenceDto['tag'];
-const SENTENCE_TAGS: readonly SentenceTagDto[] = ['statement', 'question', 'negative', 'request', 'exclaim'];
-
-const CHUNK_ROLES: readonly ChunkRole[] = [
-  'subject',
-  'predicate',
-  'object',
-  'modifier',
-  'time',
-  'place',
-  'particle',
-];
 
 interface ChunkInput {
   vi: string;
