@@ -343,3 +343,12 @@ harness 报红能力验证（均为临时改动，已还原）：
 - `apps/mobile` 依赖白名单放开 `@viet/shared`（`app-import-boundaries` 规则同步），移动端练习页的「答题小抄」文案抽到 `apps/mobile/src/features/practice-copy.ts`，由 `apps/mobile/src/features/practice-copy.test.mjs` 锁定「文案说不带声调也能判对」与实现一致。
 - 结构检查新增规则 `quiz-single-source`（判分函数只允许在 `packages/shared/src/quiz.ts` 定义），先写反例测试证明报红。
 - 行为变化（仅此一处，为主人拍板）：`/practice?mode=untoned` 输入去掉声调的文本现在判对，原「✗ 字母对了，声调还没写对」提示随之删除（该提示在新口径下不可达）。其余题型（听写、中译越）仍是 `exact` 严格比对。
+
+### U27 修复 RN Web 的 Alert 空实现
+
+- 新增 `apps/mobile/src/components/ConfirmDialog.tsx`：自绘确认/提示弹窗（RN `Modal` + `Pressable` + `useConfirmDialog()`），卡片 `testID="confirm-dialog"`、`accessibilityRole="alert"`，按钮 `accessibilityRole="button"`，支持 `ghost` / `primary` / `destructive` 三种色调；`onPress` 先关闭弹窗再执行回调，可链式弹出下一个提示（确认重置 → 已重置）。
+- 迁移全部 `Alert.alert` 调用点（4 处，3 个文件）：`apps/mobile/app/(tabs)/profile.tsx` 的退出登录确认、重置进度确认/已重置/重置失败，`apps/mobile/app/(tabs)/review.tsx` 的「评分没同步」，`apps/mobile/app/lesson/[lessonId].tsx` 的「没能记下这一课」；`Alert` 不再从 react-native 导入。
+- 新增结构规则 `mobile-no-rn-alert`（拦截 apps/mobile 中 `import { Alert } from 'react-native'` 或 `Alert.alert(`），先写反例测试证明报红。
+- `scripts/smoke-mobile-web.mjs` 删除 `findAlertModuleId` / `installAlertDialog` 两个 Alert 垫片函数，改为直接操作真实弹窗（`clickDialogButton` / `readDialogText` 基于 `[data-testid="confirm-dialog"]`）；新增「重置进度」断言（取消不改进度、确认后 `/api/v1/progress` 清空并弹出 `已重置`），退出登录断言仍保留（回到登录页、本地会话清空、旧 refreshToken 刷新 401）。
+- 红绿证据：删掉垫片、换用真实弹窗选择器后先运行 `node scripts/smoke-mobile-web.mjs` → 前 7 项通过，重置进度报「等待超时（重置进度确认弹窗）」EXIT=1；实现 `ConfirmDialog` 并迁移后 10 项全过 EXIT=0。
+- 文档：`docs/feature-map/mobile-learning.md` 补重置进度断言并改写 Alert 坑；`docs/feature-map/README.md` 待验证清单移除 Alert 与 Web 补全声调两项；`AGENTS.md` 硬约束新增 mobile-no-rn-alert。

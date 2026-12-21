@@ -36,6 +36,7 @@ Expo 客户端的学习主流程：登录/注册 → 首页继续学习与今日
   - 音频：练习页存在播放按钮（`[aria-label="播放越南语发音"]`，≥5 个），点击首个按钮后进入播放态（背景色变为 `rgb(201, 79, 31)`）；另用独立登录拿 access token 请求 `/api/v1/audio/index` 取首个音频路径，再取音频字节断言 200 且 >1000 字节——不断言真实发声（无头 Chrome 没有声卡）；
   - 复习 tab：`剩 20 张` 卡片，点卡片翻面出现 `释义` / `记得住吗？`，点「记住了」后变为 `剩 19 张`；
   - 我的 tab：显示 `@smoke_mobile_web`、`按单元进度` 与 `已完成课次` / `今日待复习` / `平均正确率` 统计；
+  - 重置进度：点我的页「重置全部学习进度」→ 自绘确认弹窗（`[data-testid="confirm-dialog"]`，标题 `重置全部学习进度`、文案 `将清空已完成的课程、成绩与全部复习卡片，此操作不可恢复。确定要重置吗？`）→ 点「再想想」关闭弹窗、`/api/v1/progress` 的 `reviewCards` 数量不变 → 再点并「确定重置」→ 弹出 `已重置`（`学习进度已清空，旅程重新开始。`）→ 点「知道了」关闭 → `/api/v1/progress` 的 `reviewCards` 与 `completedLessonIds` 清空；
   - 退出登录：点我的页「退出」→ 确认弹窗（标题 `退出登录`、文案 `退出后本地会话将被清除。`）→ 点弹窗「退出」→ 回到登录页（`欢迎回来`），`localStorage` 的 `viet.mobile.session` 被清除，旧 refreshToken 调 `/api/v1/auth/refresh` 返回 401（`token_reused` / `invalid_refresh_token`）。
 - `npm run typecheck -w @viet/mobile` — 移动端 TypeScript 类型检查。
 - `npm test -w @viet/mobile-contracts` — 复习卡评分与排序纯函数（`gradeReviewCard` / `orderReviewItems`）。
@@ -53,5 +54,5 @@ Expo 客户端的学习主流程：登录/注册 → 首页继续学习与今日
 - 移动端首页声调示例字段是 `example.vi` / `example.zh`，不是 `vi` / `zh`。
 - 移动端页面 smoke 依赖 Expo web 导出：`expo export --platform web` 需要 `--clear` 才会读取新的 `EXPO_PUBLIC_API_URL`（Metro 缓存会沿用旧内联值）；导出产物写到临时目录，不进仓库。
 - RN Web 把 `TextInput` 渲染成 `<input>`（可用 placeholder 选择），`Pressable` 渲染成可点击 `div`，tab 栏用 `role="tab"`；输入必须走原生 setter + `input` 事件，直接改 `value` React 不感知。
-- RN Web 的 `Alert.alert` 是空实现（`class Alert { static alert() {} }`）：在 web 导出里点「退出登录 / 重置全部学习进度」不会弹窗也不会执行 `onPress`。`scripts/smoke-mobile-web.mjs` 在导出产物里定位 Alert 模块（Metro 的 `globalThis.__r(moduleId)`），确认是空壳后把 `Alert.alert` 换成 DOM 弹窗垫片，才能点到确认按钮；垫片只在 smoke 脚本里，不改 App 代码。若升级 react-native-web 后垫片报「Alert.alert 已有实现」，说明 RN Web 开始支持 Alert，需要重新确认断言方式。
+- RN Web 的 `Alert.alert` 是空实现（`class Alert { static alert() {} }`）：点「退出登录 / 重置全部学习进度」不会弹窗也不会执行 `onPress`。所以移动端不用 `Alert`，确认与提示弹窗统一走自绘的 `apps/mobile/src/components/ConfirmDialog.tsx`（RN `Modal` + `useConfirmDialog()`，卡片带 `testID="confirm-dialog"`，web 上渲染为 `[data-testid="confirm-dialog"]`），web 与原生行为一致；结构规则 `mobile-no-rn-alert` 禁止在 apps/mobile 引入 react-native 的 `Alert`。`scripts/smoke-mobile-web.mjs` 直接操作真实弹窗（按 `[data-testid="confirm-dialog"]` 找按钮），不再需要 DOM 垫片。
 - 移动端 web 上音频由 `expo-audio` 的 `AudioPlayerWeb` 用 `new Audio(url)` 播放，不会产生 DOM `<audio>` 元素；页面级只能断言播放按钮（`aria-label`）与点击后的播放态（背景色 `rgb(201, 79, 31)`）。`accessibilityState.selected` 在 RN Web 0.21 不会映射成 `aria-selected`，不要用它做断言。

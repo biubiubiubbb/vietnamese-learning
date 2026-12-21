@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { ConfirmDialog, useConfirmDialog } from '@/components/ConfirmDialog';
 import { PaperScreen } from '@/components/PaperScreen';
 import { ProgressMeter } from '@/components/ProgressMeter';
 import { ErrorView, LoadingView } from '@/components/StateViews';
@@ -22,6 +23,7 @@ export default function ProfilePage() {
   const { account, signOut } = useSession();
   const { status, bundle, progress, error, reload, unitProgress, dueReviewCards, resetProgress } = useLearning();
   const router = useRouter();
+  const dialog = useConfirmDialog();
 
   if (status === 'loading' || status === 'idle') {
     return <LoadingView message="正在整理你的学习档案…" />;
@@ -42,40 +44,55 @@ export default function ProfilePage() {
   const accuracy = totals.total > 0 ? `${Math.round((totals.correct / totals.total) * 100)}%` : '—';
 
   const confirmReset = () => {
-    Alert.alert('重置全部学习进度', '将清空已完成的课程、成绩与全部复习卡片，此操作不可恢复。确定要重置吗？', [
-      { text: '再想想', style: 'cancel' },
-      {
-        text: '确定重置',
-        style: 'destructive',
-        onPress: () => {
-          void (async () => {
-            try {
-              await resetProgress();
-              Alert.alert('已重置', '学习进度已清空，旅程重新开始。');
-            } catch (resetError) {
-              Alert.alert('重置失败', messageOf(resetError, '网络不稳定，请稍后再试。'));
-            }
-          })();
+    dialog.open({
+      title: '重置全部学习进度',
+      message: '将清空已完成的课程、成绩与全部复习卡片，此操作不可恢复。确定要重置吗？',
+      buttons: [
+        { text: '再想想' },
+        {
+          text: '确定重置',
+          tone: 'destructive',
+          onPress: () => {
+            void (async () => {
+              try {
+                await resetProgress();
+                dialog.open({
+                  title: '已重置',
+                  message: '学习进度已清空，旅程重新开始。',
+                  buttons: [{ text: '知道了', tone: 'primary' }],
+                });
+              } catch (resetError) {
+                dialog.open({
+                  title: '重置失败',
+                  message: messageOf(resetError, '网络不稳定，请稍后再试。'),
+                  buttons: [{ text: '知道了', tone: 'primary' }],
+                });
+              }
+            })();
+          },
         },
-      },
-    ]);
+      ],
+    });
   };
   const confirmLogout = () => {
-    Alert.alert('退出登录', '退出后本地会话将被清除。', [
-      { text: '取消', style: 'cancel' },
-      {
-        text: '退出',
-        style: 'destructive',
-        onPress: () => {
-          void (async () => {
-            await signOut();
-            router.replace('/(auth)/login');
-          })();
+    dialog.open({
+      title: '退出登录',
+      message: '退出后本地会话将被清除。',
+      buttons: [
+        { text: '取消' },
+        {
+          text: '退出',
+          tone: 'destructive',
+          onPress: () => {
+            void (async () => {
+              await signOut();
+              router.replace('/(auth)/login');
+            })();
+          },
         },
-      },
-    ]);
+      ],
+    });
   };
-
   return (
     <PaperScreen>
       <View style={styles.avatarRow}>
@@ -123,6 +140,7 @@ export default function ProfilePage() {
         <Ionicons name="refresh" size={17} color={colors.red} />
         <Text style={styles.dangerText}>重置全部学习进度</Text>
       </Pressable>
+      <ConfirmDialog dialog={dialog.dialog} onClose={dialog.close} />
     </PaperScreen>
   );
 }

@@ -132,6 +132,22 @@ test("quiz-single-source 拦截在 packages/shared 之外定义的判分函数",
   });
 });
 
+test("mobile-no-rn-alert 拦截 apps/mobile 使用 react-native 的 Alert（RN Web 空实现），放行自绘弹窗组件", () => {
+  withRepo({
+    "apps/mobile/app/(tabs)/profile.tsx": "import { Alert, Text } from 'react-native';\nexport function confirm() {\n  Alert.alert('退出登录', '退出后本地会话将被清除。', []);\n}\n",
+    "apps/mobile/src/features/notify.ts": "import { Alert as RNAlert } from 'react-native';\nexport function notify(message: string) {\n  RNAlert.alert('评分没同步', message);\n}\n",
+    "apps/mobile/src/components/ConfirmDialog.tsx": "import { Modal, Pressable, Text } from 'react-native';\nexport const parts = [Modal, Pressable, Text];\n",
+    "apps/web/src/lib/noise.ts": "import { Alert } from 'react-native';\nexport const x = Alert;\n",
+  }, (dir) => {
+    const violations = violationsOf(dir, "mobile-no-rn-alert");
+    assert.deepEqual(violations.map((item) => item.file).sort(), [
+      "apps/mobile/app/(tabs)/profile.tsx",
+      "apps/mobile/src/features/notify.ts",
+    ]);
+    assert.ok(violations.every((item) => /ConfirmDialog/.test(item.message)));
+  });
+});
+
 test('mobile-api-uses-contracts 拦截本地重抄契约类型与缺失的契约导入', () => {
   withRepo({
     'apps/mobile-api/src/modules/content.ts': [

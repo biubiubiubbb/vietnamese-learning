@@ -82,66 +82,26 @@ async function clickTab(page, label) {
   if (!clicked) await clickByText(page, label, { exact: true });
 }
 
-/**
- * 在 Expo web 产物里定位 react-native-web 的 Alert 模块 ID。
- * RN Web 0.21 的 Alert.alert 是空实现（class{static alert(){}}）：不弹窗、也没有按钮可点，
- * 移动端「退出登录 / 重置进度」的确认弹窗在 web 上会被静默吞掉。页面级验证用 DOM 弹窗垫片替换它，
- * 这样确认按钮的 onPress 才能被真实触发；垫片只存在于 smoke 脚本，不改动 App 代码。
- */
-function findAlertModuleId(exportDir) {
-  const bundleDir = path.join(exportDir, '_expo', 'static', 'js', 'web');
-  for (const name of fs.readdirSync(bundleDir)) {
-    if (!name.endsWith('.js')) continue;
-    const text = fs.readFileSync(path.join(bundleDir, name), 'utf8');
-    const index = text.indexOf('static alert(){');
-    if (index === -1) continue;
-    const match = /static alert\(\)\{\}[\s\S]{0,200}?\},(\d+),\[\]/.exec(text.slice(index));
-    if (match) return Number(match[1]);
-  }
-  throw new Error('在 Expo web 产物里找不到 react-native-web 的 Alert 模块（无法为 RN Web 的空实现 Alert.alert 安装 DOM 弹窗垫片）');
+/** 在自绘确认弹窗（ConfirmDialog 的 data-testid="confirm-dialog"）里点击指定文案的按钮。 */
+async function clickDialogButton(page, label) {
+  return page.evaluate(`(() => {
+    const dialog = document.querySelector('[data-testid="confirm-dialog"]');
+    if (!dialog) return false;
+    const nodes = [...dialog.querySelectorAll('*')].filter(
+      (node) => (node.textContent || '').trim() === ${JSON.stringify(label)},
+    );
+    const deepest = nodes.filter((node) => !nodes.some((other) => other !== node && node.contains(other)));
+    const target = deepest[0];
+    if (!target) return false;
+    (target.closest('[role="button"]') ?? target).click();
+    return true;
+  })()`);
 }
 
-/** 把 Alert.alert 替换成可点击的 DOM 弹窗；若当前实现不是空壳则保持原样并返回原因。 */
-async function installAlertDialog(page, moduleId) {
+async function readDialogText(page) {
   return page.evaluate(`(() => {
-    const register = globalThis.__r;
-    if (typeof register !== 'function') return { ok: false, reason: 'globalThis.__r 不可用' };
-    const mod = register(${moduleId});
-    const AlertClass = mod && mod.default;
-    if (!AlertClass || typeof AlertClass.alert !== 'function') return { ok: false, reason: 'Alert 模块缺少 alert()' };
-    const source = String(AlertClass.alert);
-    if (!/^alert\\([^)]*\\)\\s*\\{\\s*\\}$/.test(source)) {
-      return { ok: false, reason: 'Alert.alert 已有实现，需确认是否仍需要垫片：' + source.slice(0, 80) };
-    }
-    AlertClass.alert = function (title, message, buttons) {
-      const previous = document.getElementById('viet-test-alert');
-      if (previous) previous.remove();
-      const overlay = document.createElement('div');
-      overlay.id = 'viet-test-alert';
-      overlay.setAttribute('role', 'dialog');
-      overlay.style.cssText = 'position:fixed;inset:0;z-index:2147483647;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;';
-      const panel = document.createElement('div');
-      panel.style.cssText = 'background:#fff;padding:16px;border-radius:12px;max-width:320px;display:flex;flex-direction:column;gap:8px;';
-      const titleNode = document.createElement('div');
-      titleNode.textContent = String(title ?? '');
-      const messageNode = document.createElement('div');
-      messageNode.textContent = String(message ?? '');
-      panel.append(titleNode, messageNode);
-      const list = Array.isArray(buttons) && buttons.length > 0 ? buttons : [{ text: '好' }];
-      for (const button of list) {
-        const node = document.createElement('button');
-        node.type = 'button';
-        node.textContent = String(button && button.text != null ? button.text : '');
-        node.addEventListener('click', () => {
-          overlay.remove();
-          if (button && typeof button.onPress === 'function') button.onPress();
-        });
-        panel.append(node);
-      }
-      overlay.append(panel);
-      document.body.append(overlay);
-    };
-    return { ok: true };
+    const dialog = document.querySelector('[data-testid="confirm-dialog"]');
+    return dialog ? dialog.innerText : null;
   })()`);
 }
 
@@ -355,27 +315,62 @@ async function main() {
       return '@smoke_mobile_web';
     });
 
-    await check('退出登录：确认弹窗后回到登录页，本地会话清除且 refreshToken 被吊销', async () => {
-      const alertModuleId = findAlertModuleId(exportDir);
-      const dialog = await installAlertDialog(page, alertModuleId);
-      assert.equal(dialog.ok, true, `Alert 弹窗垫片安装失败：${dialog.reason ?? '未知原因'}`);
+    await check('重置进度：自绘确认弹窗可取消，确认后清空进度并弹出已重置提示', async () => {
+      const loginResponse = await fetch(`${mobileBase}/api/v1/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username: 'smoke_mobile_web', password: USER_PASSWORD }),
+      });
+      const loginPayload = await loginResponse.json();
+      assert.equal(loginResponse.status, 200, '重置前应能用接口登录');
+      const authHeaders = { Authorization: `Bearer ${loginPayload.accessToken}` };
+      const beforeProgress = await (await fetch(`${mobileBase}/api/v1/progress`, { headers: authHeaders })).json();
+      assert.ok(beforeProgress.reviewCards.length > 0, '重置前复习页的评分应已写入进度（reviewCards 非空）');
 
+      await clickByText(page, '重置全部学习进度', { exact: true });
+      await page.waitFor("!!document.querySelector('[data-testid=\"confirm-dialog\"]')", { label: '重置进度确认弹窗', timeoutMs: 10_000 });
+      const confirmText = await readDialogText(page);
+      assert.ok(confirmText.includes('重置全部学习进度'), '确认弹窗应显示标题「重置全部学习进度」');
+      assert.ok(confirmText.includes('将清空已完成的课程、成绩与全部复习卡片，此操作不可恢复。确定要重置吗？'), '确认弹窗应说明重置的后果');
+
+      const cancelled = await clickDialogButton(page, '再想想');
+      assert.equal(cancelled, true, '确认弹窗应有「再想想」取消按钮');
+      await page.waitFor("!document.querySelector('[data-testid=\"confirm-dialog\"]')", { label: '取消后弹窗关闭', timeoutMs: 5_000 });
+      const afterCancel = await (await fetch(`${mobileBase}/api/v1/progress`, { headers: authHeaders })).json();
+      assert.equal(afterCancel.reviewCards.length, beforeProgress.reviewCards.length, '取消重置后进度应保持不变');
+
+      await clickByText(page, '重置全部学习进度', { exact: true });
+      await page.waitFor("!!document.querySelector('[data-testid=\"confirm-dialog\"]')", { label: '重置进度确认弹窗（第二次）', timeoutMs: 10_000 });
+      const confirmed = await clickDialogButton(page, '确定重置');
+      assert.equal(confirmed, true, '确认弹窗应有「确定重置」按钮');
+      await page.waitFor(
+        "document.querySelector('[data-testid=\"confirm-dialog\"]')?.innerText.includes('已重置')",
+        { label: '已重置提示弹窗', timeoutMs: 15_000 },
+      );
+      const doneText = await readDialogText(page);
+      assert.ok(doneText.includes('学习进度已清空，旅程重新开始。'), '已重置提示弹窗应说明进度已清空');
+      const dismissed = await clickDialogButton(page, '知道了');
+      assert.equal(dismissed, true, '已重置提示弹窗应有「知道了」按钮');
+      await page.waitFor("!document.querySelector('[data-testid=\"confirm-dialog\"]')", { label: '提示弹窗关闭', timeoutMs: 5_000 });
+
+      const afterReset = await (await fetch(`${mobileBase}/api/v1/progress`, { headers: authHeaders })).json();
+      assert.equal(afterReset.reviewCards.length, 0, '确认重置后进度接口的 reviewCards 应清空');
+      assert.equal(afterReset.completedLessonIds.length, 0, '确认重置后进度接口的 completedLessonIds 应清空');
+      return `取消不生效（进度仍有 ${afterCancel.reviewCards.length} 张卡）→ 确认后进度清空并提示已重置`;
+    });
+
+    await check('退出登录：确认弹窗后回到登录页，本地会话清除且 refreshToken 被吊销', async () => {
       const stored = await page.evaluate("window.localStorage.getItem('viet.mobile.session')");
       assert.ok(typeof stored === 'string' && stored.length > 0, '登录后本地应存有会话');
       const refreshToken = JSON.parse(stored).refreshToken;
       assert.ok(typeof refreshToken === 'string' && refreshToken.length > 0, '本地会话应包含 refreshToken');
 
       await clickByText(page, '退出', { exact: true });
-      await page.waitFor("!!document.querySelector('#viet-test-alert')", { label: '退出登录确认弹窗', timeoutMs: 10_000 });
-      const dialogText = await page.evaluate("document.querySelector('#viet-test-alert').innerText");
+      await page.waitFor("!!document.querySelector('[data-testid=\"confirm-dialog\"]')", { label: '退出登录确认弹窗', timeoutMs: 10_000 });
+      const dialogText = await readDialogText(page);
       assert.ok(dialogText.includes('退出登录'), '确认弹窗应显示标题「退出登录」');
       assert.ok(dialogText.includes('退出后本地会话将被清除。'), '确认弹窗应说明退出会清除本地会话');
-      const confirmed = await page.evaluate(`(() => {
-        const button = [...document.querySelectorAll('#viet-test-alert button')].find((node) => node.textContent === '退出');
-        if (!button) return false;
-        button.click();
-        return true;
-      })()`);
+      const confirmed = await clickDialogButton(page, '退出');
       assert.equal(confirmed, true, '确认弹窗应有「退出」按钮');
 
       await page.waitFor('document.body.innerText.includes("欢迎回来")', { label: '退出后回到登录页', timeoutMs: 15_000 });

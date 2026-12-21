@@ -53,6 +53,7 @@
 - `apps/mobile-api` 必须从 `@viet/mobile-contracts/types` 导入 DTO，不得本地重抄契约接口。响应形状以 contracts 为准。
 - `apps/web/src/content` 下除 `live.ts` 外只能是 `export * from '@viet/shared/...'`。
 - `docs/feature-map/` 每个功能页必须包含 `## 验证入口` 小节，引用的脚本/文件路径必须真实存在，`README.md` 总入口必须在；新增或改动功能时同步对应功能页，并在「验证入口」第一行标记 `自动验证：有` 或 `自动验证：无`。
+- 移动端禁止使用 react-native 的 `Alert`（RN Web 0.21 的 `Alert.alert` 是空实现，点了没反应）；确认/提示弹窗统一用 `apps/mobile/src/components/ConfirmDialog.tsx`（自绘 `Modal`，卡片 `testID="confirm-dialog"`）。
 - Web、admin、mobile 代码禁止 `console.log/debug/info`。
 
 ## 环境变量

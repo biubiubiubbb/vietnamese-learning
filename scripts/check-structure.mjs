@@ -507,6 +507,32 @@ const RULES = [
     },
   },
   {
+    id: 'mobile-no-rn-alert',
+    description: '移动端禁止使用 react-native 的 Alert（RN Web 0.21 的 Alert.alert 是空实现，点了没反应），确认与提示弹窗统一用自绘的 ConfirmDialog',
+    check({ files }) {
+      const violations = [];
+      const scopes = ['apps/mobile/src/', 'apps/mobile/app/'];
+      const alertImport = /import\s*\{[^}]*\bAlert\b[^}]*\}\s*from\s*['"]react-native(?:-web)?['"]/;
+      const alertCall = /\bAlert\.alert\s*\(/;
+      for (const file of files) {
+        if (!inScope(file.path, scopes)) continue;
+        const lines = file.text.split('\n');
+        for (let index = 0; index < lines.length; index += 1) {
+          if (alertImport.test(lines[index]) || alertCall.test(lines[index])) {
+            violations.push({
+              rule: this.id,
+              file: file.path,
+              line: index + 1,
+              message: '禁止使用 react-native 的 Alert（RN Web 空实现），改用自绘的 ConfirmDialog 组件',
+            });
+            break;
+          }
+        }
+      }
+      return violations;
+    },
+  },
+  {
     id: 'no-console-in-ui',
     description: 'Web、管理后台与移动端代码禁止 console.log/debug/info 调试残留',
     check({ files }) {
