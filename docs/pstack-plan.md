@@ -474,4 +474,5 @@ harness 报红能力验证（均为临时改动，已还原）：
   - 复现：`node24 --test src`（在 `apps/mobile`）→ `Error: Cannot find module '.../apps/mobile/src'`；改后 `node24 --test "src/**/*.test.mjs"` → 6/6 通过；Node 26 同一命令同样 6/6。
   - 整链：`PATH=/tmp/node24/node_modules/node/bin:$PATH bash scripts/verify.sh`（node v24.24.0，等于 CI 版本）全绿，末行 `VERIFY PASSED`；Node 26 本机同样全绿。
 - 防回归：新增结构规则 `test-scripts-use-glob`（第 16 条）——扫描所有 `package.json` 的 `scripts` 里含 `--test` 的命令与 `scripts/verify.sh` 的 `node --test` 调用，只要位置参数不含通配符（`*` `?` `[`）就报红（目录写法会在 Node 24 挂掉）；反例测试先红 1 fail → 22/22 绿。
+- CI 改成版本矩阵：`.github/workflows/ci.yml` 的 verify job 改为 `strategy.matrix.node: [24, 26]`，job 名带 `verify (node ${{ matrix.node }})`，`fail-fast: false`（一个版本红了不取消另一个，便于对比）。两个 job 跑在不同 runner 上互不干扰；仓库内的 smoke 脚本都用 `freePort()` 取随机端口（`scripts/lib.mjs` 的 `server.listen(0)`、`smoke-web/smoke-pages/smoke-mobile-web` 的 sitePort），同一 job 内顺序执行也不抢端口。顺手修掉同文件里 `cancel-in-progress true` 漏冒号（原本不是合法键）。
 - 写入 AGENTS.md 的坑：test 脚本用显式 glob、不要传目录；改完必须在 Node 24 与 26 上各跑一次。
