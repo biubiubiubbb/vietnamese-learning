@@ -429,3 +429,16 @@ harness 报红能力验证（均为临时改动，已还原）：
 - 结构约束：新增规则 `no-legacy-mobile-tables`（源码里再出现 `mobile_users` / `mobile_cards` 等旧表名或 `Mobile*Row` 类型即报红），先写反例测试证明能报红。
 - 跨端验证：`scripts/smoke-runtime.mjs` 新增断言「同一账号在 web 与 mobile-api 互通」——Web 注册的账号可在移动端登录，两端读写的 `completedLessons` 与复习卡片一致，移动端登出后旧 refresh token 刷新返回 401。
 - 真实库体检：把真实 `apps/api/data/app.db` 只读复制到临时副本后迁移 → `node scripts/check-db.mjs <副本>` 输出 16 张表、2496 行、非法行 0、`DB CHECK PASSED`。
+
+## 17. 第八轮 U26：移动端练习页（五题型 + 计分口径 + 页面级验证）
+
+- 现状：`apps/mobile/app/(tabs)/practice.tsx` 原来是入口占位（5 张卡片链接指向自身，没有可作答的题目），移动端没有练习计分。
+- 口径（主人拍板，照此实现）：一局 10 题——五句听写固定 5 句，其余四类（听词选义 / 听句选中文 / 补声调 / 中译越）每类至少 1 题、多出的 1 题随机给其中一类随机抽取；得分 = 答对数 / 总题数；答对的卡片按共享 Leitner 晋级（`good`），答错的卡片回到盒子 1（`again`）并进入待复习队列；完成一局后逐张写入统一进度表（`POST /api/v1/progress/cards/:kind/:itemId/grade`），结算页返回分数、待复习队列与「去复习」入口。
+- 实现：
+  - `apps/mobile/src/features/practice-session.ts`（纯函数，无 React 依赖）：`buildPracticeSession(bundle, random)` 出题（同一内容一局只出现一次；选择题带 4 个选项与正确下标；补声调题题面用 `@viet/shared/quiz` 的 `stripTones` 去调）、`isPracticeCorrect(question, submission)`（选择题比下标，输入题调用共享 `checkAnswer`：补声调 `exact`、听写与中译越 `toneless`）、`planPracticeGrades(questions, submissions)` 产出 `{ correct, total, score, grades, wrong }`。
+  - `apps/mobile/app/(tabs)/practice.tsx`：首页保留 5 类题型卡片（标明 `每局 5 题` / `每局 1～2 题`）与「开始一局练习（10 题）」；答题页有题头 `题型 · 第 N / 10 题`、听题喇叭、选项或输入框、每题对错反馈与正确答案；结算页显示 `答对 X / 10 题`、`得分 Y%`、`待复习队列（错题数）` 与「去复习 / 再来一局 / 返回练习首页」，并通过 `useLearning().gradeCard` 把每张卡的 `good`/`again` 写入进度。
+- 验证：
+  - 单测 `apps/mobile/src/features/practice-session.test.mjs`（5 项）：20 个随机种子下一局都是 10 题、听写 5 句、五类齐全、内容不重复；选项与补声调题面；作答判定复用共享判分（补声调不写声调判错、听写与中译越接受不带声调）；计分口径（得分 = 答对数 / 总题数、答对 `good` / 答错 `again`、未作答按答错）。
+  - 页面级 `scripts/smoke-mobile-web.mjs` 新增断言「练习一局 10 题」：先把全部词句卡推到盒子 1 以上 → 页面上开始一局并逐题作答 10 题（选择题按题卡 id 从内容里取正确释义选对，输入题故意输入 `xin loi` 答错）→ 断言五种题型都出现、每题有对错反馈与正确答案、结算页 `答对 X / 10 题` 与 `得分 Y%` 和实测答对数一致、待复习队列条数 = 答错数、`/api/v1/progress` 的盒位答对晋级一级 / 答错回到盒子 1、点「去复习」进入复习页。实测通过「答对 3/10（30%）/ 5 类题型全出现 / 待复习 7 张 / 盒位与答对记录一致」。
+  - 练习 tab 渲染断言同步为「每局 5 题 / 每局 1～2 题 / 开始一局练习（10 题）」。
+- 已知限制：待复习队列里的错题卡回到盒子 1 后 `dueAt = 现在 + 1 天`（共享 Leitner 口径），所以当天在「复习」tab 不会立即出现（复习 tab 只列到期的已有卡与从未学过的条目的新卡）；结算页「去复习」按钮进入复习页，错题明细在结算页的待复习队列里。

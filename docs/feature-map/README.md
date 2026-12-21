@@ -23,7 +23,7 @@
 | Web 练习 | `docs/feature-map/web-practice.md` | `npm test -w @viet/web`、`node scripts/smoke-pages.mjs practice` | 有 |
 | Admin 后台编辑 | `docs/feature-map/admin-backend.md` | `node scripts/smoke-runtime.mjs`、`node scripts/smoke-web.mjs`、`npm test -w @viet/api` | 有 |
 | 账号登录与注册 | `docs/feature-map/account-auth.md` | `node scripts/smoke-runtime.mjs`、`npm test -w @viet/api`、`npm test -w @viet/mobile-api` | 有 |
-| 移动端学习流程 | `docs/feature-map/mobile-learning.md` | `node scripts/smoke-mobile-web.mjs` | 有 |
+| 移动端学习流程 | `docs/feature-map/mobile-learning.md` | `node scripts/smoke-mobile-web.mjs`、`npm test -w @viet/mobile` | 有 |
 | 移动端 API | `docs/feature-map/mobile-api.md` | `node scripts/smoke-runtime.mjs`、`npm test -w @viet/mobile-api` | 有 |
 
 ## 统计
@@ -46,6 +46,6 @@
 - `node scripts/control-viet.mjs doctor`：检查依赖、端口占用、构建产物新鲜度。
 - `node scripts/control-viet.mjs smoke runtime` / `node scripts/control-viet.mjs smoke web`：单独跑某个 smoke 组。
 - `node scripts/smoke-pages.mjs [practice|vocabulary|lesson-practice|pronunciation]`：无头 Chrome 交互式页面断言（`/practice`、`/vocabulary`、课次练习、`/pronunciation`）。
-- `node scripts/smoke-mobile-web.mjs`：Expo web 导出 + 无头 Chrome 驱动移动端页面（登录 → 注册 → 首页 → 学习地图 → 课次 → 练习/音频 → 复习 → 我的 → 退出登录）。
+- `node scripts/smoke-mobile-web.mjs`：Expo web 导出 + 无头 Chrome 驱动移动端页面（登录 → 注册 → 首页 → 学习地图 → 课次 → 练习 tab/音频 → 复习 → 练习一局 10 题 → 我的 → 重置进度 → 退出登录）。
 - `node scripts/control-viet.mjs db`：只读数据库体检（`scripts/check-db.mjs`）。
 - `node scripts/preflight.mjs`：部署前生产配置检查。

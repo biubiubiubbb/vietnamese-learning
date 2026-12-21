@@ -69,6 +69,7 @@
 
 - 改表或改列时：改 `apps/api/src/db.ts` 或 `apps/mobile-api/src/db.ts` 的建表 SQL → `node scripts/gen-db-types.mjs` 重新生成 `packages/shared/src/server/db-schema.ts` → 同步 `rows.ts` 解析器与 `scripts/smoke-runtime.mjs` 断言。生成器幂等，连续运行输出一致。
 - 两个后端共用 SQLite：先启动 `api`（它负责建表与 seed），再启动 `mobile-api`。
+- 移动端练习口径：`apps/mobile/app/(tabs)/practice.tsx` 一局 10 题（听写固定 5 句 + 听词选义/听句选中文/补声调/中译越随机补足），出题与计分在 `apps/mobile/src/features/practice-session.ts`，判分复用 `@viet/shared/quiz`（补声调 `exact`，其余输入题 `toneless`）。得分 = 答对数 / 总题数；答对按共享 Leitner 晋级（`good`），答错回到盒子 1（`again`）并列入结算页待复习队列；完成一局逐张写入 `/api/v1/progress/cards/:kind/:itemId/grade`。
 - 升级旧数据库（仍是 `mobile_users` 等旧表）时先跑 `node scripts/migrate-accounts.mjs`（幂等，可重复执行），迁移后再用 `node scripts/check-db.mjs` 体检；脚本只在副本或目标库上按参数执行，不会自动改写源库。
 - `apps/mobile-api` 的 build 用 tsup 打包（`noExternal: ['@viet/shared']`），因为 `@viet/shared` 的 exports 指向 `.ts` 源，Node 无法在运行时直接加载。
 - 测试：api 与 mobile-api 用 `node --import tsx --test`，在测试内 spawn 真实服务；纯函数测试放在同目录 `*.test.mjs` / `*.test.ts`。

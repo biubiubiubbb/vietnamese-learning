@@ -231,17 +231,13 @@ async function main() {
       await clickTab(page, '练习');
       await page.waitFor('document.body.innerText.includes("掌握得怎么样？换个方式检验一下。")', { label: '练习页渲染', timeoutMs: 15_000 });
       const text = await page.text();
-      const kinds = [
-        ['听词选义', Math.min(8, content.vocab.length)],
-        ['听句选中文', Math.min(8, content.sentences.length)],
-        ['五句听写', Math.min(5, content.sentences.length)],
-        ['补声调', Math.min(8, content.vocab.length)],
-        ['中译越', Math.min(8, content.sentences.length)],
-      ];
-      for (const [title, count] of kinds) {
+      const kinds = ['听词选义', '听句选中文', '五句听写', '补声调', '中译越'];
+      for (const title of kinds) {
         assert.ok(text.includes(title), `练习页应显示题型「${title}」`);
-        assert.ok(text.includes(`${count} 题`), `题型「${title}」应显示 ${count} 题`);
       }
+      assert.ok(text.includes('每局 5 题'), '五句听写应标明每局 5 题');
+      assert.ok((text.match(/每局 1～2 题/g) ?? []).length >= 4, '其余四类题型应标明每局 1～2 题');
+      assert.ok(text.includes('开始一局练习（10 题）'), '练习页应有开始一局练习的入口');
       assert.ok(text.includes('答题小抄'), '练习页应显示答题小抄');
       assert.ok(text.includes('输入越南语时，可以不带声调，如「xin chao」也能判对。'), '答题小抄应说明可省略声调');
       assert.ok(text.includes('高频词抢先练'), '练习页应显示高频词抢先练');
@@ -303,6 +299,148 @@ async function main() {
       text = await page.text();
       assert.ok(!text.includes('剩 20 张'), '评分后应进入下一张卡');
       return '剩 20 张 → 剩 19 张';
+    });
+
+    await check('练习一局 10 题：五种题型都能作答、得分与答对数一致、进度接口反映结果、待复习队列出现答错的卡片', async () => {
+      const loginResponse = await fetch(`${mobileBase}/api/v1/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username: 'smoke_mobile_web', password: USER_PASSWORD }),
+      });
+      const loginPayload = await loginResponse.json();
+      assert.equal(loginResponse.status, 200, '练习断言用的独立登录应成功');
+      const authHeaders = {
+        Authorization: `Bearer ${loginPayload.accessToken}`,
+        'Content-Type': 'application/json',
+      };
+      // 先把全部词句都推到盒子 1 以上，这样本局答对会晋级到盒子 2、答错回到盒子 1，盒位变化可区分。
+      for (const item of content.vocab) {
+        const primed = await fetch(`${mobileBase}/api/v1/progress/cards/vocab/${item.id}/grade`, {
+          method: 'POST',
+          headers: authHeaders,
+          body: JSON.stringify({ grade: 'good' }),
+        });
+        assert.equal(primed.status, 200, `预置词汇卡 ${item.id} 应成功`);
+      }
+      for (const item of content.sentences) {
+        const primed = await fetch(`${mobileBase}/api/v1/progress/cards/sentence/${item.id}/grade`, {
+          method: 'POST',
+          headers: authHeaders,
+          body: JSON.stringify({ grade: 'good' }),
+        });
+        assert.equal(primed.status, 200, `预置句子卡 ${item.id} 应成功`);
+      }
+      const primedProgress = await (await fetch(`${mobileBase}/api/v1/progress`, { headers: authHeaders })).json();
+      const primedBox = new Map(primedProgress.reviewCards.map((card) => [`${card.kind}:${card.itemId}`, card.box]));
+      assert.equal(
+        primedBox.size,
+        content.vocab.length + content.sentences.length,
+        '预置后每张词句卡都应存在',
+      );
+      for (const box of primedBox.values()) {
+        assert.ok(box >= 1, `预置后盒位应至少为 1，实际 ${box}`);
+      }
+
+      await clickByText(page, '开始一局练习（10 题）');
+      await page.waitFor("!!document.querySelector('[data-testid^=\"practice-question-\"]')", { label: '练习第一题', timeoutMs: 15_000 });
+
+      const seenKinds = new Set();
+      const answers = [];
+      for (let index = 0; index < 10; index += 1) {
+        const questionId = await page.evaluate(
+          "document.querySelector('[data-testid^=\"practice-question-\"]').getAttribute('data-testid')",
+        );
+        const cardKey = questionId.slice('practice-question-'.length);
+        const kindText = await page.evaluate(
+          "document.querySelector('[data-testid=\"practice-kind\"]').innerText",
+        );
+        assert.ok(kindText.includes(`第 ${index + 1} / 10 题`), `题头应显示进度：${kindText}`);
+        seenKinds.add(kindText.split('·')[0].trim());
+
+        const optionCount = await page.count('[data-testid="practice-option"]');
+        if (optionCount > 0) {
+          assert.equal(optionCount, 4, '选择题应有 4 个选项');
+          // 按题卡 id 从内容里找出正确释义，选对：覆盖「答对晋级」路径。
+          const [cardKind, cardItemId] = cardKey.split(':');
+          const source =
+            cardKind === 'vocab'
+              ? content.vocab.find((item) => item.id === cardItemId)
+              : content.sentences.find((item) => item.id === cardItemId);
+          assert.ok(source, `题卡 ${cardKey} 应能在内容里找到`);
+          const options = await page.evaluate(
+            "[...document.querySelectorAll('[data-testid=\"practice-option\"]')].map((node) => node.innerText.trim())",
+          );
+          const rightIndex = options.indexOf(source.zh);
+          assert.ok(rightIndex >= 0, `选项里应包含正确释义「${source.zh}」：${options.join(' / ')}`);
+          await page.evaluate(`document.querySelectorAll('[data-testid="practice-option"]')[${rightIndex}].click()`);
+        } else {
+          // 输入题故意写一个不对的答案：验证「答错」这条路径也写入进度与待复习队列。
+          await page.typeInto('[data-testid="practice-input"]', 'xin loi');
+          await clickByText(page, '提交', { exact: true });
+        }
+        await page.waitFor("!!document.querySelector('[data-testid=\"practice-feedback\"]')", {
+          label: `第 ${index + 1} 题判分反馈`,
+          timeoutMs: 10_000,
+        });
+        const feedback = await page.evaluate(
+          "document.querySelector('[data-testid=\"practice-feedback\"]').innerText",
+        );
+        const ok = feedback.includes('✓ 答对了');
+        assert.ok(ok || feedback.includes('✗ 答错了'), `第 ${index + 1} 题应给出明确对错反馈：${feedback}`);
+        assert.ok(feedback.includes('正确答案：'), '每题反馈都应展示正确答案');
+        answers.push({ key: cardKey, ok, choice: optionCount > 0 });
+
+        const isLast = index === 9;
+        await clickByText(page, isLast ? '看结果' : '下一题', { exact: true });
+      }
+
+      await page.waitFor("!!document.querySelector('[data-testid=\"practice-result\"]')", {
+        label: '练习结算页',
+        timeoutMs: 15_000,
+      });
+      const correct = answers.filter((item) => item.ok).length;
+      const percent = Math.round((correct / 10) * 100);
+      const scoreText = await page.evaluate(
+        "document.querySelector('[data-testid=\"practice-score\"]').innerText",
+      );
+      assert.equal(scoreText.trim(), `答对 ${correct} / 10 题`, `结算页得分应与答对数一致：${scoreText}`);
+      const resultText = await page.evaluate(
+        "document.querySelector('[data-testid=\"practice-result\"]').innerText",
+      );
+      assert.ok(resultText.includes(`得分 ${percent}%`), `结算页应显示得分 ${percent}%：${resultText}`);
+      await page.waitFor("!document.body.innerText.includes('正在保存进度')", {
+        label: '进度保存完成',
+        timeoutMs: 15_000,
+      });
+      const reviewCount = await page.count('[data-testid="practice-review-item"]');
+      assert.equal(reviewCount, 10 - correct, '待复习队列应列出全部答错的卡片');
+      const bodyText = await page.text();
+      assert.ok(bodyText.includes(`待复习队列（${10 - correct}）`), '结算页应显示待复习队列标题与数量');
+      for (const kind of ['听词选义', '听句选中文', '五句听写', '补声调', '中译越']) {
+        assert.ok(seenKinds.has(kind), `本局应出现题型「${kind}」，实际 ${[...seenKinds].join('、')}`);
+      }
+      const choiceCount = answers.filter((item) => item.choice).length;
+      assert.ok(choiceCount >= 2, `本局应至少 2 道选择题，实际 ${choiceCount}`);
+      assert.equal(correct, choiceCount, `选择题都选了正确项、输入题都故意答错，答对数 ${correct} 应等于选择题数 ${choiceCount}`);
+
+      const after = await (await fetch(`${mobileBase}/api/v1/progress`, { headers: authHeaders })).json();
+      const boxAfter = new Map(after.reviewCards.map((card) => [`${card.kind}:${card.itemId}`, card.box]));
+      for (const answer of answers) {
+        const before = primedBox.get(answer.key);
+        const expected = answer.ok ? Math.min(before + 1, 5) : 1;
+        assert.equal(
+          boxAfter.get(answer.key),
+          expected,
+          `卡片 ${answer.key} ${answer.ok ? '答对应答对晋级' : '答错应回到盒子 1'}，实际 ${boxAfter.get(answer.key)}`,
+        );
+      }
+
+      await clickByText(page, '去复习', { exact: true });
+      await page.waitFor(
+        'document.body.innerText.includes("今日复习全部完成") || document.body.innerText.includes("还没有可复习的卡片") || document.body.innerText.includes("剩 ")',
+        { label: '去复习进入复习页', timeoutMs: 15_000 },
+      );
+      return `答对 ${correct}/10（${percent}%）/ 5 类题型全出现 / 待复习 ${10 - correct} 张 / 盒位与答对记录一致`;
     });
 
     await check('我的页展示账号、单元进度与统计', async () => {
