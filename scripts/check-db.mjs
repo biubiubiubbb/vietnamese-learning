@@ -1,5 +1,5 @@
 /**
- * 数据库兼容性体检：用 apps/api/src/rows.ts 与 apps/mobile-api/src/rows.ts 的行解析器逐表扫描全部数据行。
+ * 数据库兼容性体检：用 apps/api/src/rows.ts 的行解析器逐表扫描全部数据行（账号与进度表两端已合并）。
  *
  * 用法：
  *   node scripts/check-db.mjs [数据库路径]
@@ -16,7 +16,6 @@ import os from 'node:os';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import * as apiRows from '../apps/api/src/rows.ts';
-import * as mobileRows from '../apps/mobile-api/src/rows.ts';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const MAX_PRINTED_ISSUES = 200;
@@ -69,27 +68,7 @@ const TABLE_CHECKS = [
     parse: apiRows.parseTranslateCacheRow,
     key: (row) => key(row, 'source_lang', 'target_lang', 'source_text'),
   },
-  { table: 'mobile_users', parse: mobileRows.parseMobileUserRow, key: (row) => key(row, 'id') },
-  {
-    table: 'mobile_refresh_tokens',
-    parse: mobileRows.parseMobileRefreshTokenRow,
-    key: (row) => key(row, 'id'),
-  },
-  {
-    table: 'mobile_lesson_completion',
-    parse: mobileRows.parseMobileCompletionRow,
-    key: (row) => key(row, 'user_id', 'lesson_id'),
-  },
-  {
-    table: 'mobile_lesson_scores',
-    parse: mobileRows.parseMobileScoreRow,
-    key: (row) => key(row, 'user_id', 'lesson_id'),
-  },
-  {
-    table: 'mobile_cards',
-    parse: mobileRows.parseMobileCardRow,
-    key: (row) => key(row, 'user_id', 'kind', 'item_id'),
-  },
+  { table: 'user_refresh_tokens', parse: apiRows.parseUserRefreshTokenRow, key: (row) => key(row, 'id') },
 ];
 
 function prepareDatabase(sourcePath, inPlace) {

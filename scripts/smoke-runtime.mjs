@@ -272,6 +272,61 @@ async function main() {
       assert.equal(body.error.code, 'token_reused');
     });
 
+    await check('同一账号在 web 与 mobile-api 互通：登录、进度互读、登出与刷新失效', async () => {
+      const username = 'cross_user';
+      const register = await fetch(`${apiBase}/api/account/register`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username, password: USER_PASSWORD }),
+      });
+      assert.equal(register.status, 201, 'web 注册应成功');
+      const cookie = register.headers.getSetCookie().map((item) => item.split(';')[0]).join('; ');
+      const webHeaders = { 'Content-Type': 'application/json', Cookie: cookie };
+
+      const login = await fetch(`${mobileBase}/api/v1/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username, password: USER_PASSWORD }),
+      });
+      assert.equal(login.status, 200, '移动端应能用 web 注册的账号登录');
+      const session = await jsonOf(login);
+      assert.equal(session.account.username, username);
+      const mobileHeaders = { Authorization: `Bearer ${session.accessToken}`, 'Content-Type': 'application/json' };
+
+      const lessonId = content.lessons[0].id;
+      const mobileVocabId = content.vocab[0].id;
+      assert.equal((await fetch(`${mobileBase}/api/v1/progress/lessons/${lessonId}/complete`, {
+        method: 'POST', headers: mobileHeaders,
+      })).status, 200);
+      assert.equal((await fetch(`${mobileBase}/api/v1/progress/cards/vocab/${mobileVocabId}/grade`, {
+        method: 'POST', headers: mobileHeaders, body: JSON.stringify({ grade: 'good' }),
+      })).status, 200);
+
+      const webProgress = await jsonOf(await fetch(`${apiBase}/api/account/progress`, { headers: webHeaders }));
+      assert.ok(webProgress.completedLessons.includes(lessonId), 'web 应读到移动端写的已学课次');
+      assert.ok(webProgress.cards[mobileVocabId], 'web 应读到移动端写的复习卡片');
+
+      const webVocabId = content.vocab[1].id;
+      assert.equal((await fetch(`${apiBase}/api/account/progress/card`, {
+        method: 'POST', headers: webHeaders, body: JSON.stringify({ kind: 'vocab', itemId: webVocabId, grade: 'good' }),
+      })).status, 200);
+      const mobileProgress = await jsonOf(await fetch(`${mobileBase}/api/v1/progress`, { headers: mobileHeaders }));
+      assert.ok(mobileProgress.completedLessonIds.includes(lessonId), '移动端应读到 web 账号的已学课次');
+      assert.ok(
+        mobileProgress.reviewCards.some((card) => card.itemId === webVocabId),
+        '移动端应读到 web 写的复习卡片',
+      );
+
+      assert.equal((await fetch(`${mobileBase}/api/v1/auth/logout`, {
+        method: 'POST', headers: mobileHeaders, body: JSON.stringify({ refreshToken: session.refreshToken }),
+      })).status, 200);
+      const afterLogout = await fetch(`${mobileBase}/api/v1/auth/refresh`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ refreshToken: session.refreshToken }),
+      });
+      assert.equal(afterLogout.status, 401, '登出后旧 refresh token 应失效');
+    });
     await check('未携带 token 时受保护接口返回 401', async () => {
       const response = await fetch(`${mobileBase}/api/v1/content`);
       assert.equal(response.status, 401);

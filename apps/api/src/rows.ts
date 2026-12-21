@@ -9,6 +9,7 @@ import type {
   TranslateCacheRow as TranslateCacheTableRow,
   UnitsRow,
   UserCardsRow,
+  UserRefreshTokensRow,
   UserLessonCompletionsRow,
   UserScoresRow,
   UserSessionsRow,
@@ -455,20 +456,40 @@ export function parsePublicUserRow(value: unknown): PublicUserRow {
   return { ...row, status: oneOf(row.status, USER_STATUSES, 'users.status') };
 }
 
-export type UserRow = PublicUserRow & Pick<UsersRow, 'password_hash' | 'failed_attempts' | 'locked_until'>;
+export type UserRow = PublicUserRow &
+  Pick<UsersRow, 'password_hash' | 'failed_attempts' | 'locked_until' | 'display_name'>;
 
-type UserRaw = PublicUserRaw & Pick<UsersRow, 'password_hash' | 'failed_attempts' | 'locked_until'>;
+type UserRaw = PublicUserRaw &
+  Pick<UsersRow, 'password_hash' | 'failed_attempts' | 'locked_until' | 'display_name'>;
 
 const USER_SCHEMA: Schema<UserRaw> = {
   ...PUBLIC_USER_SCHEMA,
   password_hash: 'string',
   failed_attempts: 'number',
   locked_until: 'number?',
+  display_name: 'string',
 };
 
 export function parseUserRow(value: unknown): UserRow {
   const row = parseRow<UserRaw>(value, 'users', USER_SCHEMA);
   return { ...row, status: oneOf(row.status, USER_STATUSES, 'users.status') };
+}
+
+export type UserRefreshTokenRow = UserRefreshTokensRow;
+
+const USER_REFRESH_TOKEN_SCHEMA: Schema<UserRefreshTokenRow> = {
+  id: 'number',
+  user_id: 'number',
+  token_hash: 'string',
+  device: 'string?',
+  created_at: 'number',
+  expires_at: 'number',
+  revoked_at: 'number?',
+  replaced_by: 'number?',
+};
+
+export function parseUserRefreshTokenRow(value: unknown): UserRefreshTokenRow {
+  return parseRow<UserRefreshTokenRow>(value, 'user_refresh_tokens', USER_REFRESH_TOKEN_SCHEMA);
 }
 
 export type UserSessionRow = Pick<UserSessionsRow, 'user_id' | 'expires_at'>;

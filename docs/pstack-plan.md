@@ -352,3 +352,80 @@ harness 报红能力验证（均为临时改动，已还原）：
 - `scripts/smoke-mobile-web.mjs` 删除 `findAlertModuleId` / `installAlertDialog` 两个 Alert 垫片函数，改为直接操作真实弹窗（`clickDialogButton` / `readDialogText` 基于 `[data-testid="confirm-dialog"]`）；新增「重置进度」断言（取消不改进度、确认后 `/api/v1/progress` 清空并弹出 `已重置`），退出登录断言仍保留（回到登录页、本地会话清空、旧 refreshToken 刷新 401）。
 - 红绿证据：删掉垫片、换用真实弹窗选择器后先运行 `node scripts/smoke-mobile-web.mjs` → 前 7 项通过，重置进度报「等待超时（重置进度确认弹窗）」EXIT=1；实现 `ConfirmDialog` 并迁移后 10 项全过 EXIT=0。
 - 文档：`docs/feature-map/mobile-learning.md` 补重置进度断言并改写 Alert 坑；`docs/feature-map/README.md` 待验证清单移除 Alert 与 Web 补全声调两项；`AGENTS.md` 硬约束新增 mobile-no-rn-alert。
+
+## 16. 第八轮 U25：账号体系合并（web users 与 mobile_users 合并为一套账号与进度）
+
+### Architect 草图（先定方案再动代码）
+
+目标：web 的 `users` / `user_sessions` / Cookie 会话与 mobile 的 `mobile_users` / `mobile_refresh_tokens` / JWT 合并成一套账号、一套学习进度；同一账号在 web 与移动端读写同一份数据。真实库中 `users` 系与 `mobile_*` 表当前均为 0 行，数据迁移风险低，但迁移脚本仍写成通用且幂等的。
+
+#### 1. 表结构草图（唯一事实来源仍是两个 `db.ts` 的建表 SQL，再生成 `db-schema.ts`）
+
+统一后的表（`apps/api/src/db.ts` 与 `apps/mobile-api/src/db.ts` 都写同样的 `CREATE TABLE IF NOT EXISTS`，两个服务单独启动都能建表，共用同一 SQLite 文件）：
+
+| 表 | 归属 | 说明 |
+| --- | --- | --- |
+| `users` | 统一账号 | 在原有列基础上新增 `display_name TEXT NOT NULL DEFAULT ''`；`status` 为唯一启用状态（`normal` / `disabled`）；`username` 仍由 `idx_users_username_nocase` 保证大小写不敏感唯一；`failed_attempts` / `locked_until` / `last_login_at` / `last_study_at` 两端共用 |
+| `user_sessions` | web Cookie 会话 | 原样保留（`token` 主键存原始随机 hex，`user_id`、`created_at`、`expires_at`） |
+| `user_refresh_tokens` | mobile refresh token | 原 `mobile_refresh_tokens` 改名，外键改挂 `users(id)`；列不变（`token_hash`、`device`、`created_at`、`expires_at`、`revoked_at`、`replaced_by`） |
+| `user_lesson_completions` | 进度（已学课次） | 原 web 表；mobile 的 `mobile_lesson_completion` 并入 |
+| `user_scores` | 进度（课次成绩） | 原 web 表；mobile 的 `mobile_lesson_scores.updated_at` 映射到 `at` |
+| `user_cards` | 进度（Leitner 卡片） | 原 web 表；mobile 的 `mobile_cards.due_at` 映射到 `due`；`graded_at` 只写不读、DTO 也不暴露，不再保留 |
+
+删除 `mobile_users`、`mobile_refresh_tokens`、`mobile_lesson_completion`、`mobile_lesson_scores`、`mobile_cards` 五张表的建表语句（旧库里的残留表由迁移脚本搬迁并删除）。
+
+**会话怎么统一（选择：两张会话表都挂在同一账号上，不硬合成一张）**
+
+- `user_sessions`：web 端 Cookie 里的会话令牌，存原始随机 hex，固定绝对过期（`config.customerSessionDays`），一个浏览器一行，登出按 token 删除。
+- `user_refresh_tokens`：移动端 refresh token，只存 `sha256(token)`，30 天轮换，带 `device`、`revoked_at`、`replaced_by`，并做复用检测（旧 token 再用会吊销该用户全部 refresh token）。
+- 两者令牌形态（原始值 vs 哈希）、生命周期（绝对过期 vs 轮换）和失效语义都不同；合到一张表需要额外加「令牌种类」列并在查询处分支，收益只是少一张表。选择分两张、同挂 `users(id)` 外键（`ON DELETE CASCADE`），禁用账号 / 重置密码 / 删除账号时两张表一起清。访问凭证统一指向 `users.id`：web 用 Cookie 查 `user_sessions`，mobile 用 JWT（`signAccessToken(userId)`）里的 `users.id`。
+
+#### 2. 账号标识与密码哈希
+
+- 账号标识：`users.id`（INTEGER 自增）是唯一账号 ID；mobile DTO 的 `AccountDto.id` 仍为 `String(user.id)`（形状不变）。用户名大小写不敏感唯一（`COLLATE NOCASE` 唯一索引），mobile 原 `idx_mobile_users_username_nocase` 语义相同。
+- 显示名：`users.display_name` 为空串时回退为 `username`；web 注册写 `display_name = username`，mobile 注册写请求里的 `displayName`（缺省 `username`）。
+- 密码哈希：两端早已统一用 `@viet/shared/server/password` 的 `hashPassword`（新写入格式 `scrypt$v1$<salt>$<hash>`）与 `verifyPassword`（兼容旧格式 `salt:hash` 与 `scrypt$salt$hash`）。合并后仍用同一份实现：`mobile_users.password_hash` 里的 `scrypt$salt$hash` 迁移到 `users.password_hash` 后无需改写即可登录。
+- 状态：`users.status` 取代 `mobile_users.disabled`；迁移时 `disabled = 1` → `'disabled'`，否则 `'normal'`。mobile-api 登录/刷新对禁用账号仍返回 403 `account_disabled` 并吊销 refresh token。
+- 注册校验保持各自接口原口径（web 用户名 4–20 位、密码 8–64 位且含字母和数字；mobile 用户名 3–32 位、密码 8–72 位），错误文案与状态码不变——不动用户可见行为；账号一旦创建，两端用同一密码都能登录。
+
+#### 3. 进度表怎么合并
+
+- 三张进度表统一为 web 的 `user_lesson_completions` / `user_scores` / `user_cards`，都挂 `users(id)`。
+- mobile-api `/api/v1/progress` 系列接口路径、请求体、响应 DTO（`LearningProgressDto`：`completedLessonIds`、`scores[].submittedAt` ISO 字符串、`reviewCards[].dueAt` ISO 字符串）全部不变，只是读写换到统一表：`user_lesson_completions.completed_at`、`user_scores.at`、`user_cards.due`；写进度时同样更新 `users.last_study_at`。
+- web `/api/account/progress` 系列接口响应（`completedLessons`、`scores{at 毫秒}`、`cards` / `sentenceCards`）不变，天然读到移动端写入的数据。
+- 重置进度（web `DELETE /api/account/progress`、mobile `DELETE /api/v1/progress`）、后台客户管理的统计与删除、禁用账号吊销会话，全部作用在同一组表上，移动端账号自动出现在中后台客户列表。
+
+#### 4. mobile-contracts 的 DTO 怎么改
+
+- 不改字段：`AccountDto { id, username, displayName, createdAt }`、`AuthSessionDto { accessToken, refreshToken, account }`、`LearningProgressDto`、`ReviewCardDto`、`GradeReviewCardRequest/Response` 形状全部保留；变化只在语义——数据来自统一账号表与统一进度表。
+- 理由：字段改名或删改会波及 apps/mobile 全部调用点却没有产品收益；本次合并的目标是存储与账号归属统一，对外两端既有契约（web 的 `/api/account/*` 与 mobile 的 `/api/v1/*`）都保持原样，不留兼容层（旧 `mobile_*` 表和相关解析器直接删除，不做双写/回退）。
+
+#### 5. apps/mobile 的调用点怎么改
+
+- 不需要改。`apps/mobile/src/api/endpoints.ts` 仍只调用 mobile-api 的 `/api/v1/auth/*`、`/api/v1/progress/*`，DTO 形状未变；后端合并后同一账号的进度自然与 web 互通。U26 的练习页会继续用这套 `progressApi`。
+
+#### 6. 模块边界
+
+- 账号/会话/进度读写逻辑仍在各自 app：`apps/api/src/accounts.ts`（`/api/account/*`）与 `apps/mobile-api/src/modules/auth.ts`、`progress.ts`（`/api/v1/*`）；共享的只有数据库客户端、密码哈希、Leitner 与生成的行类型。
+- 行解析：`apps/api/src/rows.ts` 的 `UsersRow` 解析增加 `display_name`，新增 `UserRefreshTokensRow` 解析器；`apps/mobile-api/src/rows.ts` 删除 `Mobile*` 解析器，改为解析统一表（`users`、`user_refresh_tokens`、`user_lesson_completions`、`user_scores`、`user_cards`）。
+- `scripts/check-db.mjs` 的 `TABLE_CHECKS` 移除五项 `mobile_*`，新增 `user_refresh_tokens`；未迁移旧库上的 `mobile_*` 表会显示「未覆盖校验」但不算失败。
+
+#### 7. 迁移步骤（幂等脚本 `scripts/migrate-accounts.mjs`）
+
+1. 打开目标库（`--db <path>`，或 `VIET_DB_PATH`，或默认 `apps/api/data/app.db`；真实库只允许先复制到临时副本再迁移）。
+2. 若旧表不存在 → 直接输出「无需迁移」退出 0（重复执行结果一致）。
+3. 建统一表（执行与 `db.ts` 相同的 `CREATE TABLE IF NOT EXISTS`，包括 `users.display_name` 列——已存在的 `users` 表若缺该列则 `ALTER TABLE users ADD COLUMN display_name TEXT NOT NULL DEFAULT ''`）。
+4. 把 `mobile_users` 逐行并入 `users`：username 已存在（NOCASE）则复用该 `users.id`；否则插入并得到新 id，建立 old→new 映射；`status = disabled ? 'disabled' : 'normal'`，`display_name`、`failed_attempts`、`locked_until`、`last_login_at` 一并带入。
+5. 按映射复制 `mobile_refresh_tokens` → `user_refresh_tokens`（`INSERT OR IGNORE`，保留 revoked/replaced_by）、`mobile_lesson_completion` → `user_lesson_completions`、`mobile_lesson_scores` → `user_scores`（`updated_at` → `at`，`ON CONFLICT DO UPDATE` 取较新）、`mobile_cards` → `user_cards`（`due_at` → `due`，`ON CONFLICT DO UPDATE` 取较新）。
+6. `DROP TABLE` 五张旧表。
+7. 输出迁移行数汇总；再次运行第 2 步直接短路，结果一致。
+8. 验证：测试用临时库构造含旧表数据的库跑两遍脚本断言幂等；再把真实 `apps/api/data/app.db` 只读复制到临时副本跑迁移 + `node scripts/check-db.mjs <副本>` 断言 `DB CHECK PASSED`（绝不写源库）。
+
+### 实施结果（已落地并验证）
+- 表结构：`apps/api/src/db.ts` 的 `users` 增 `display_name TEXT NOT NULL DEFAULT ''`，新增 `user_refresh_tokens`（挂 `users(id)`，存 `sha256(token)`、轮换与复用检测所需的 `revoked_at`/`replaced_by`）；`apps/mobile-api/src/db.ts` 删除五张 `mobile_*` 建表语句，改建与 api 一致的 `users` / `user_refresh_tokens` / `user_lesson_completions` / `user_scores` / `user_cards`（两个服务各自启动都能建表，同一个 SQLite 文件）。
+- 类型与解析器：`node scripts/gen-db-types.mjs` 重跑，`packages/shared/src/server/db-schema.ts` 由 20 表 120 列变为 16 表 98 列；`apps/api/src/rows.ts` 增 `display_name` 与 `parseUserRefreshTokenRow`；`apps/mobile-api/src/rows.ts` 删除全部 `Mobile*` 解析器，改为解析统一表（`parseUserRow` / `parseRefreshTokenRow` / `parseCompletionRow` / `parseScoreRow` / `parseCardRow`）。
+- 调用方：`apps/mobile-api/src/modules/auth.ts`（注册写 `users` 含 `display_name`、禁用判定改 `status`、refresh 查 `user_refresh_tokens`、登出吊销该用户的 refresh token）、`apps/mobile-api/src/modules/progress.ts`（读写统一三张进度表，写进度时更新 `users.last_study_at`）、`apps/api/src/accounts.ts`（注册写 `display_name`；禁用/重置密码/删除账号时一并清 `user_refresh_tokens`）。
+- 迁移脚本 `scripts/migrate-accounts.mjs`（幂等）：检测旧表 → 无旧表短路输出「MIGRATE ACCOUNTS SKIPPED」→ 建统一表并给旧 `users` 补 `display_name` → 合并 `mobile_users`（同名账号复用既有 id，disabled→status='disabled'）→ 按 id 映射复制 refresh token 与三张进度表（`updated_at`→`at`、`due_at`→`due`，冲突取较新）→ 删除五张旧表 → 输出「MIGRATE ACCOUNTS PASSED」。测试 `scripts/migrate-accounts.test.mjs` 断言迁移结果与重复执行一致。
+- 结构约束：新增规则 `no-legacy-mobile-tables`（源码里再出现 `mobile_users` / `mobile_cards` 等旧表名或 `Mobile*Row` 类型即报红），先写反例测试证明能报红。
+- 跨端验证：`scripts/smoke-runtime.mjs` 新增断言「同一账号在 web 与 mobile-api 互通」——Web 注册的账号可在移动端登录，两端读写的 `completedLessons` 与复习卡片一致，移动端登出后旧 refresh token 刷新返回 401。
+- 真实库体检：把真实 `apps/api/data/app.db` 只读复制到临时副本后迁移 → `node scripts/check-db.mjs <副本>` 输出 16 张表、2496 行、非法行 0、`DB CHECK PASSED`。

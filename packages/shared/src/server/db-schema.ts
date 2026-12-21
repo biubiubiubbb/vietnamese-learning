@@ -52,57 +52,6 @@ export interface LessonsRow {
   deleted_at: number | null;
 }
 
-/** 表 `mobile_cards` 的行类型（snake_case 列名与类型一一对应）。 */
-export interface MobileCardsRow {
-  user_id: number;
-  kind: string;
-  item_id: string;
-  box: number;
-  due_at: number;
-  graded_at: number;
-}
-
-/** 表 `mobile_lesson_completion` 的行类型（snake_case 列名与类型一一对应）。 */
-export interface MobileLessonCompletionRow {
-  user_id: number;
-  lesson_id: string;
-  completed_at: number;
-}
-
-/** 表 `mobile_lesson_scores` 的行类型（snake_case 列名与类型一一对应）。 */
-export interface MobileLessonScoresRow {
-  user_id: number;
-  lesson_id: string;
-  correct: number;
-  total: number;
-  updated_at: number;
-}
-
-/** 表 `mobile_refresh_tokens` 的行类型（snake_case 列名与类型一一对应）。 */
-export interface MobileRefreshTokensRow {
-  id: number;
-  user_id: number;
-  token_hash: string;
-  device: string | null;
-  created_at: number;
-  expires_at: number;
-  revoked_at: number | null;
-  replaced_by: number | null;
-}
-
-/** 表 `mobile_users` 的行类型（snake_case 列名与类型一一对应）。 */
-export interface MobileUsersRow {
-  id: number;
-  username: string;
-  password_hash: string;
-  display_name: string;
-  created_at: number;
-  disabled: number;
-  failed_attempts: number;
-  locked_until: number | null;
-  last_login_at: number | null;
-}
-
 /** 表 `pronunciation` 的行类型（snake_case 列名与类型一一对应）。 */
 export interface PronunciationRow {
   key: string;
@@ -159,6 +108,18 @@ export interface UserLessonCompletionsRow {
   completed_at: number;
 }
 
+/** 表 `user_refresh_tokens` 的行类型（snake_case 列名与类型一一对应）。 */
+export interface UserRefreshTokensRow {
+  id: number;
+  user_id: number;
+  token_hash: string;
+  device: string | null;
+  created_at: number;
+  expires_at: number;
+  revoked_at: number | null;
+  replaced_by: number | null;
+}
+
 /** 表 `user_scores` 的行类型（snake_case 列名与类型一一对应）。 */
 export interface UserScoresRow {
   user_id: number;
@@ -181,6 +142,7 @@ export interface UsersRow {
   id: number;
   username: string;
   password_hash: string;
+  display_name: string;
   status: string;
   created_at: number;
   last_login_at: number | null;
@@ -210,17 +172,13 @@ export interface DbTableRows {
   audio_assets: AudioAssetsRow;
   config: ConfigRow;
   lessons: LessonsRow;
-  mobile_cards: MobileCardsRow;
-  mobile_lesson_completion: MobileLessonCompletionRow;
-  mobile_lesson_scores: MobileLessonScoresRow;
-  mobile_refresh_tokens: MobileRefreshTokensRow;
-  mobile_users: MobileUsersRow;
   pronunciation: PronunciationRow;
   sentences: SentencesRow;
   translate_cache: TranslateCacheRow;
   units: UnitsRow;
   user_cards: UserCardsRow;
   user_lesson_completions: UserLessonCompletionsRow;
+  user_refresh_tokens: UserRefreshTokensRow;
   user_scores: UserScoresRow;
   user_sessions: UserSessionsRow;
   users: UsersRow;

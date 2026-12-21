@@ -132,6 +132,21 @@ test("quiz-single-source 拦截在 packages/shared 之外定义的判分函数",
   });
 });
 
+test('no-legacy-mobile-tables 拦截旧版 mobile_* 账号与进度表名', () => {
+  withRepo({
+    'apps/mobile-api/src/modules/progress.ts': "export const q = 'SELECT * FROM mobile_cards';\n",
+    'apps/api/src/accounts.ts': "export const q = 'SELECT * FROM mobile_users';\n",
+    'packages/shared/src/server/db-schema.ts': 'export interface MobileUsersRow { id: number; }\n',
+    'apps/mobile-api/src/modules/auth.ts': "export const q = 'INSERT INTO user_refresh_tokens';\n",
+  }, (dir) => {
+    const violations = violationsOf(dir, 'no-legacy-mobile-tables');
+    assert.deepEqual(violations.map((item) => item.file).sort(), [
+      'apps/api/src/accounts.ts',
+      'apps/mobile-api/src/modules/progress.ts',
+      'packages/shared/src/server/db-schema.ts',
+    ]);
+  });
+});
 test("mobile-no-rn-alert 拦截 apps/mobile 使用 react-native 的 Alert（RN Web 空实现），放行自绘弹窗组件", () => {
   withRepo({
     "apps/mobile/app/(tabs)/profile.tsx": "import { Alert, Text } from 'react-native';\nexport function confirm() {\n  Alert.alert('退出登录', '退出后本地会话将被清除。', []);\n}\n",

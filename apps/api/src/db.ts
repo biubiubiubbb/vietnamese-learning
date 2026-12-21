@@ -117,6 +117,7 @@ db.exec(`
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     username TEXT NOT NULL,
     password_hash TEXT NOT NULL,
+    display_name TEXT NOT NULL DEFAULT '',
     status TEXT NOT NULL DEFAULT 'normal',
     created_at INTEGER NOT NULL,
     last_login_at INTEGER,
@@ -162,7 +163,19 @@ db.exec(`
   CREATE INDEX IF NOT EXISTS idx_lessons_unit ON lessons (unit_id, sort_order);
   CREATE INDEX IF NOT EXISTS idx_sentences_lesson ON sentences (lesson_id, sort_order);
   CREATE INDEX IF NOT EXISTS idx_audio_status ON audio_assets (status, enabled);
+  CREATE TABLE IF NOT EXISTS user_refresh_tokens (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    token_hash TEXT NOT NULL,
+    device TEXT,
+    created_at INTEGER NOT NULL,
+    expires_at INTEGER NOT NULL,
+    revoked_at INTEGER,
+    replaced_by INTEGER
+  );
   CREATE INDEX IF NOT EXISTS idx_user_sessions_user ON user_sessions (user_id);
+  CREATE INDEX IF NOT EXISTS idx_user_refresh_tokens_user ON user_refresh_tokens (user_id);
+  CREATE INDEX IF NOT EXISTS idx_user_refresh_tokens_hash ON user_refresh_tokens (token_hash);
   CREATE INDEX IF NOT EXISTS idx_user_completions_user ON user_lesson_completions (user_id);
   CREATE INDEX IF NOT EXISTS idx_user_scores_user ON user_scores (user_id);
   CREATE INDEX IF NOT EXISTS idx_user_cards_user ON user_cards (user_id, kind, due);

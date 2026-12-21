@@ -533,6 +533,31 @@ const RULES = [
     },
   },
   {
+    id: 'no-legacy-mobile-tables',
+    description: '账号与进度已合并为 users / user_* 统一表，代码里禁止再出现旧版 mobile_* 表名',
+    check({ files }) {
+      const violations = [];
+      const pattern =
+        /\b(?:mobile_(?:users|refresh_tokens|cards|lesson_completion|lesson_scores)|Mobile(?:Users|RefreshTokens|Cards|LessonCompletion|LessonScores)Row)\b/;
+      for (const file of files) {
+        const lines = file.text.split('\n');
+        for (let index = 0; index < lines.length; index += 1) {
+          const match = pattern.exec(lines[index]);
+          if (match) {
+            violations.push({
+              rule: this.id,
+              file: file.path,
+              line: index + 1,
+              message: `发现旧版账号表名「${match[0]}」，账号与进度已合并到 users / user_* 表`,
+            });
+            break;
+          }
+        }
+      }
+      return violations;
+    },
+  },
+  {
     id: 'no-console-in-ui',
     description: 'Web、管理后台与移动端代码禁止 console.log/debug/info 调试残留',
     check({ files }) {

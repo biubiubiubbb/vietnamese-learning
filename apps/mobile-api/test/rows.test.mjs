@@ -9,8 +9,8 @@ import { DatabaseSync } from 'node:sqlite';
 import {
   oneOf,
   parseJsonArray,
-  parseMobileCardRow,
-  parseMobileUserRow,
+  parseCardRow,
+  parseUserRow,
   parsePronunciationRow,
   parseUnitRow,
   parseVocabRow,
@@ -37,24 +37,26 @@ const VALID_USER = {
   username: 'learner',
   password_hash: 'scrypt$salt$hash',
   display_name: '学习者',
+  status: 'normal',
   created_at: 1,
-  disabled: 0,
   failed_attempts: 0,
   locked_until: null,
   last_login_at: null,
 };
 
-test('parseMobileUserRow 接受合法行，拒绝缺字段或类型不符的行', () => {
-  assert.equal(parseMobileUserRow(VALID_USER).username, 'learner');
-  assert.throws(() => parseMobileUserRow({ ...VALID_USER, id: '1' }), /字段 id 应为 number/);
-  assert.throws(() => parseMobileUserRow({ ...VALID_USER, disabled: null }), /字段 disabled/);
-  assert.throws(() => parseMobileUserRow('oops'), /期望数据库行对象/);
+test('parseUserRow 接受合法行，拒绝缺字段或类型不符的行', () => {
+  assert.equal(parseUserRow(VALID_USER).username, 'learner');
+  assert.throws(() => parseUserRow({ ...VALID_USER, id: '1' }), /字段 id 应为 number/);
+  assert.throws(() => parseUserRow({ ...VALID_USER, display_name: null }), /字段 display_name/);
+  assert.throws(() => parseUserRow({ ...VALID_USER, status: 'weird' }), /非法取值/);
+  assert.throws(() => parseUserRow('oops'), /期望数据库行对象/);
 });
 
-test('parseMobileCardRow 与 parseUnitRow 校验字段类型', () => {
-  const card = parseMobileCardRow({ kind: 'vocab', item_id: 'v1', box: 2, due_at: 10 });
+test('parseCardRow 与 parseUnitRow 校验字段类型', () => {
+  const card = parseCardRow({ kind: 'vocab', item_id: 'v1', box: 2, due: 10 });
   assert.equal(card.box, 2);
-  assert.throws(() => parseMobileCardRow({ kind: 'vocab', item_id: 'v1', box: '2', due_at: 10 }), /box/);
+  assert.throws(() => parseCardRow({ kind: 'vocab', item_id: 'v1', box: '2', due: 10 }), /box/);
+  assert.throws(() => parseCardRow({ kind: 'vocab', item_id: 'v1', box: 9, due: 10 }), /复习盒编号越界/);
   const unit = parseUnitRow({ id: 'u1', level: 'A1', sort_order: 1, title: 't', subtitle: 's', deleted_at: null });
   assert.equal(unit.id, 'u1');
   assert.throws(() => parseUnitRow({ id: 'u1', level: 'A1', sort_order: 1, subtitle: 's', deleted_at: null }), /title/);
@@ -122,7 +124,7 @@ test('非法数据库行在接口层返回 500，而不是静默返回错误数�
 
     const db = new DatabaseSync(path.join(dataDir, 'app.db'));
     db.prepare(
-      "INSERT INTO mobile_cards (user_id, kind, item_id, box, due_at, graded_at) VALUES (?, 'weird', 'v1', 1, 0, 0)",
+      "INSERT INTO user_cards (user_id, kind, item_id, box, due) VALUES (?, 'weird', 'v1', 1, 0)",
     ).run(Number(account.id));
     db.close();
 

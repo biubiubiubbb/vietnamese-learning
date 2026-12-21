@@ -10,7 +10,7 @@
 - Mobile contracts 适配：`packages/mobile-contracts/src/leitner.ts` 的 `gradeReviewCard` / `orderReviewItems`（到期在前、新题在后）。
 - Web 复习页 `/review`：展示到期卡与新卡，评分后写入本地进度。
 - Web 学习进度页 `/progress`：统计已完成课次、正确率与到期卡数量。
-- API 进度：api `POST /api/account/progress/card` 写 `user_cards`；mobile-api `POST /api/v1/progress/cards/:kind/:itemId/grade` 写 `mobile_cards`。
+- API 进度：api `POST /api/account/progress/card` 与 mobile-api `POST /api/v1/progress/cards/:kind/:itemId/grade` 写同一张 `user_cards`（两端账号已合并）。
 
 ## 用户路径
 
@@ -26,11 +26,11 @@
 - `node scripts/smoke-runtime.mjs` — 断言「移动端进度写入与读取」：`POST /api/v1/progress/cards/vocab/:id/grade` 返回 `box === 1`，并在 `GET /api/v1/progress` 的 `reviewCards` 中出现。
 - `npm test -w @viet/shared` — `src/leitner.test.ts`：盒子 1→2→3→4→5→5 晋级、封顶、1/2/4/7/15 间隔、again 降级回 1。
 - `npm test -w @viet/mobile-contracts` — `src/leitner.test.ts`：`gradeReviewCard` 盒晋级与 again 降级、`orderReviewItems` 到期在前新题在后。
-- `node scripts/check-db.mjs` — 只读校验 `user_cards` / `mobile_cards` 的 `box` 与 `kind` 枚举。
+- `node scripts/check-db.mjs` — 只读校验 `user_cards` 的 `box` 与 `kind` 枚举。
 
 ## 坑
 
-- 两张进度表不互通：web 用 `user_cards`，mobile-api 用 `mobile_cards`（账号表也是两套），不要用 web 账号的进度去断言移动端接口。
+- 进度表只有一张 `user_cards`（账号表也是一张 `users`），Web 与移动端读写的是同一份进度；旧表 `mobile_cards` 等已废弃，代码里再出现会被结构检查报红。
 - 盒子编号只有 1–5，`again` 永远回到 1，`good` 在 5 封顶；间隔单位是天，不是小时。
 - 间隔算法只允许存在于 `packages/shared/src/leitner.ts`，其他包自建常量表会被 `node scripts/check-structure.mjs` 报红。
 - Web 复习页的点击翻卡与排序展示目前没有自动 UI 断言。

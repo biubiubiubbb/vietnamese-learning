@@ -12,10 +12,10 @@ import { now } from '@viet/shared/server/db';
 import { db } from '../db.js';
 import {
   oneOf,
-  parseMobileCardBoxRow,
-  parseMobileCardRow,
-  parseMobileCompletionRow,
-  parseMobileScoreRow,
+  parseCardBoxRow,
+  parseCardRow,
+  parseCompletionRow,
+  parseScoreRow,
 } from '../rows.js';
 
 const KINDS: readonly ReviewKind[] = ['vocab', 'sentence'];
@@ -28,6 +28,11 @@ function fail(res: Response, status: number, code: string, message: string) {
 function reviewBox(value: number, context: string): ReviewCardDto['box'] {
   if (value === 1 || value === 2 || value === 3 || value === 4 || value === 5) return value;
   throw new Error(`${context}: 复习盒编号越界 ${value}`);
+}
+
+/** 记录学习时间，让 web 端看到同一份最近学习时间。 */
+function touchStudy(userId: number, at: number): void {
+  db.prepare('UPDATE users SET last_study_at = ? WHERE id = ?').run(at, userId);
 }
 
 function lessonExists(lessonId: string): boolean {
@@ -43,24 +48,24 @@ function itemExists(kind: ReviewKind, itemId: string): boolean {
   );
 }
 
-/** 移动端学习进度：只写 mobile_* 表，内容表仅做存在性校验。 */
+/** 移动端学习进度：与 web 共用 users / user_* 进度表，内容表仅做存在性校验。 */
 export function createProgressRouter(): express.Router {
   const router = express.Router();
 
   router.get('/progress', (req: Request, res: Response) => {
     const userId = req.auth!.userId;
     const completed = db
-      .prepare('SELECT lesson_id FROM mobile_lesson_completion WHERE user_id = ?')
+      .prepare('SELECT lesson_id FROM user_lesson_completions WHERE user_id = ?')
       .all(userId)
-      .map(parseMobileCompletionRow);
+      .map(parseCompletionRow);
     const scores = db
-      .prepare('SELECT lesson_id, correct, total, updated_at FROM mobile_lesson_scores WHERE user_id = ?')
+      .prepare('SELECT lesson_id, correct, total, at FROM user_scores WHERE user_id = ?')
       .all(userId)
-      .map(parseMobileScoreRow);
+      .map(parseScoreRow);
     const cards = db
-      .prepare('SELECT kind, item_id, box, due_at FROM mobile_cards WHERE user_id = ?')
+      .prepare('SELECT kind, item_id, box, due FROM user_cards WHERE user_id = ?')
       .all(userId)
-      .map(parseMobileCardRow);
+      .map(parseCardRow);
 
     const progress: LearningProgressDto = {
       completedLessonIds: completed.map((row) => row.lesson_id),
@@ -70,15 +75,15 @@ export function createProgressRouter(): express.Router {
           {
             correct: row.correct,
             total: row.total,
-            submittedAt: new Date(row.updated_at).toISOString(),
+            submittedAt: new Date(row.at).toISOString(),
           },
         ]),
       ),
       reviewCards: cards.map((row) => ({
-        kind: oneOf(row.kind, KINDS, `mobile_cards(${row.item_id}).kind`),
+        kind: oneOf(row.kind, KINDS, `user_cards(${row.item_id}).kind`),
         itemId: row.item_id,
-        box: reviewBox(row.box, `mobile_cards(${row.item_id}).box`),
-        dueAt: new Date(row.due_at).toISOString(),
+        box: reviewBox(row.box, `user_cards(${row.item_id}).box`),
+        dueAt: new Date(row.due).toISOString(),
       })),
     };
     res.json(progress);
@@ -90,9 +95,10 @@ export function createProgressRouter(): express.Router {
     if (!lessonExists(lessonId)) return fail(res, 404, 'not_found', '课程不存在');
     const completedAt = now();
     db.prepare(
-      `INSERT INTO mobile_lesson_completion (user_id, lesson_id, completed_at) VALUES (?, ?, ?)
+      `INSERT INTO user_lesson_completions (user_id, lesson_id, completed_at) VALUES (?, ?, ?)
        ON CONFLICT(user_id, lesson_id) DO UPDATE SET completed_at = excluded.completed_at`,
     ).run(userId, lessonId, completedAt);
+    touchStudy(userId, completedAt);
     res.json({ lessonId, completedAt: new Date(completedAt).toISOString() });
   });
 
@@ -107,10 +113,11 @@ export function createProgressRouter(): express.Router {
     if (!lessonExists(lessonId)) return fail(res, 404, 'not_found', '课程不存在');
     const updatedAt = now();
     db.prepare(
-      `INSERT INTO mobile_lesson_scores (user_id, lesson_id, correct, total, updated_at) VALUES (?, ?, ?, ?, ?)
+      `INSERT INTO user_scores (user_id, lesson_id, correct, total, at) VALUES (?, ?, ?, ?, ?)
        ON CONFLICT(user_id, lesson_id) DO UPDATE SET
-         correct = excluded.correct, total = excluded.total, updated_at = excluded.updated_at`,
+         correct = excluded.correct, total = excluded.total, at = excluded.at`,
     ).run(userId, lessonId, correct, total, updatedAt);
+    touchStudy(userId, updatedAt);
     res.json({ lessonId, correct, total, submittedAt: new Date(updatedAt).toISOString() });
   });
 
@@ -130,23 +137,23 @@ export function createProgressRouter(): express.Router {
     if (!itemExists(kind, itemId)) return fail(res, 404, 'not_found', '复习条目不存在');
 
     const previousRaw = db
-      .prepare('SELECT box FROM mobile_cards WHERE user_id = ? AND kind = ? AND item_id = ?')
+      .prepare('SELECT box FROM user_cards WHERE user_id = ? AND kind = ? AND item_id = ?')
       .get(userId, kind, itemId);
-    const previous = previousRaw === undefined ? undefined : parseMobileCardBoxRow(previousRaw);
+    const previous = previousRaw === undefined ? undefined : parseCardBoxRow(previousRaw);
     const box = nextLeitnerBox(previous?.box, grade);
     const gradedAt = now();
     const dueAt = leitnerDueAt(gradedAt, box);
     db.prepare(
-      `INSERT INTO mobile_cards (user_id, kind, item_id, box, due_at, graded_at) VALUES (?, ?, ?, ?, ?, ?)
-       ON CONFLICT(user_id, kind, item_id) DO UPDATE SET
-         box = excluded.box, due_at = excluded.due_at, graded_at = excluded.graded_at`,
-    ).run(userId, kind, itemId, box, dueAt, gradedAt);
+      `INSERT INTO user_cards (user_id, kind, item_id, box, due) VALUES (?, ?, ?, ?, ?)
+       ON CONFLICT(user_id, kind, item_id) DO UPDATE SET box = excluded.box, due = excluded.due`,
+    ).run(userId, kind, itemId, box, dueAt);
+    touchStudy(userId, gradedAt);
 
     const response: GradeReviewCardResponse = {
       card: {
         kind,
         itemId,
-        box: reviewBox(box, `mobile_cards(${itemId}).box`),
+        box: reviewBox(box, `user_cards(${itemId}).box`),
         dueAt: new Date(dueAt).toISOString(),
       },
     };
@@ -155,9 +162,9 @@ export function createProgressRouter(): express.Router {
 
   router.delete('/progress', (req: Request, res: Response) => {
     const userId = req.auth!.userId;
-    db.prepare('DELETE FROM mobile_lesson_completion WHERE user_id = ?').run(userId);
-    db.prepare('DELETE FROM mobile_lesson_scores WHERE user_id = ?').run(userId);
-    db.prepare('DELETE FROM mobile_cards WHERE user_id = ?').run(userId);
+    db.prepare('DELETE FROM user_lesson_completions WHERE user_id = ?').run(userId);
+    db.prepare('DELETE FROM user_scores WHERE user_id = ?').run(userId);
+    db.prepare('DELETE FROM user_cards WHERE user_id = ?').run(userId);
     res.json({ ok: true });
   });
 

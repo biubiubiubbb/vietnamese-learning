@@ -167,8 +167,10 @@ accountRouter.post('/register', (req: Request, res: Response) => {
     return;
   }
   const result = db
-    .prepare("INSERT INTO users (username, password_hash, status, created_at) VALUES (?, ?, 'normal', ?)")
-    .run(username, hashPassword(password), now());
+    .prepare(
+      "INSERT INTO users (username, password_hash, display_name, status, created_at) VALUES (?, ?, ?, 'normal', ?)",
+    )
+    .run(username, hashPassword(password), username, now());
   if (!result.changes) {
     fail(res, 500, '注册失败，请稍后重试');
     return;
@@ -577,6 +579,8 @@ adminCustomersRouter.patch('/:id', (req: Request, res: Response) => {
   db.prepare('UPDATE users SET status = ? WHERE id = ?').run(status, id);
   if (status === 'disabled') {
     db.prepare('DELETE FROM user_sessions WHERE user_id = ?').run(id);
+  db.prepare('DELETE FROM user_refresh_tokens WHERE user_id = ?').run(id);
+    db.prepare('DELETE FROM user_refresh_tokens WHERE user_id = ?').run(id);
   }
   res.json({ ok: true, status });
 });
@@ -602,6 +606,7 @@ adminCustomersRouter.post('/:id/reset-password', (req: Request, res: Response) =
   db.prepare('UPDATE users SET password_hash = ?, failed_attempts = 0, locked_until = NULL WHERE id = ?')
     .run(hashPassword(password), id);
   db.prepare('DELETE FROM user_sessions WHERE user_id = ?').run(id);
+  db.prepare('DELETE FROM user_refresh_tokens WHERE user_id = ?').run(id);
   res.json({ ok: true });
 });
 

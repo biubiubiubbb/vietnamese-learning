@@ -9,7 +9,7 @@
 - `apps/api`：主后端（Express + `node:sqlite`），端口 8787，负责内容、客户账号、中后台、音频与翻译。
 - `apps/web`：学习端 SPA，端口 5173。
 - `apps/admin`：内容中后台 SPA，端口 5174。
-- `apps/mobile-api`：移动端 API，端口 3001；与 `apps/api` 共用同一个 SQLite 文件（`DATA_DIR/app.db`）。
+- `apps/mobile-api`：移动端 API，端口 3001；与 `apps/api` 共用同一个 SQLite 文件（`DATA_DIR/app.db`）与同一套账号/进度表。
 - `apps/mobile`：Expo 客户端。
 
 ## 改完必须验证
@@ -49,6 +49,7 @@
 - 密码哈希只允许在 `packages/shared/src/server/password.ts` 实现（`@viet/shared/server/password`）：新写入格式 `scrypt$v1$<salt>$<hash>`，校验同时兼容旧格式 `salt:hash` 与 `scrypt$salt$hash`。哈希格式解析只在 `parsePasswordHash` 边界做一次并返回 `ParsedPasswordHash`，内部逻辑只信任该类型；其余包不得自建 `hashPassword` / `verifyPassword` 或 scrypt 实现。
 - 数据库客户端与共享工具只允许在 `packages/shared/src/server/db.ts` 定义（`@viet/shared/server/db`）：`DbClient` / `DbStatement` / `DbResult`、`createDbClient`、`now`、`jsonParse`（当前无 jsonParse 调用）。各 app 的 `db.ts` 只保留路径解析、建表 SQL 并导出 `db`；其余包不得自建这些类型/函数或直接 `new DatabaseSync`。
 - 判分逻辑只允许在 `packages/shared/src/quiz.ts` 定义（`@viet/shared/quiz`）：`normalizeAnswer`、`stripTones`、`checkFill`、`checkAnswer`、`evaluateAnswer`；web 与 mobile 共用同一份判分，不得各写一套。`exact` 模式保留声调严格比对，`toneless` 模式接受用户输入不带声调。
+- 账号与进度只有一套表：`users`、`user_sessions`（Web Cookie 会话）、`user_refresh_tokens`（移动端 refresh token）、`user_lesson_completions`、`user_scores`、`user_cards`；旧的 `mobile_users` / `mobile_*` 表已废弃，源码里再出现旧表名会被结构检查报红。
 - 依赖白名单：`api` / `web` / `admin` 只能用 `@viet/shared`；`mobile` 可用 `@viet/mobile-contracts` 与 `@viet/shared`；`mobile-api` 可用 `@viet/mobile-contracts` 与 `@viet/shared`；禁止跨 app 相对导入。
 - `apps/mobile-api` 必须从 `@viet/mobile-contracts/types` 导入 DTO，不得本地重抄契约接口。响应形状以 contracts 为准。
 - `apps/web/src/content` 下除 `live.ts` 外只能是 `export * from '@viet/shared/...'`。
@@ -68,6 +69,7 @@
 
 - 改表或改列时：改 `apps/api/src/db.ts` 或 `apps/mobile-api/src/db.ts` 的建表 SQL → `node scripts/gen-db-types.mjs` 重新生成 `packages/shared/src/server/db-schema.ts` → 同步 `rows.ts` 解析器与 `scripts/smoke-runtime.mjs` 断言。生成器幂等，连续运行输出一致。
 - 两个后端共用 SQLite：先启动 `api`（它负责建表与 seed），再启动 `mobile-api`。
+- 升级旧数据库（仍是 `mobile_users` 等旧表）时先跑 `node scripts/migrate-accounts.mjs`（幂等，可重复执行），迁移后再用 `node scripts/check-db.mjs` 体检；脚本只在副本或目标库上按参数执行，不会自动改写源库。
 - `apps/mobile-api` 的 build 用 tsup 打包（`noExternal: ['@viet/shared']`），因为 `@viet/shared` 的 exports 指向 `.ts` 源，Node 无法在运行时直接加载。
 - 测试：api 与 mobile-api 用 `node --import tsx --test`，在测试内 spawn 真实服务；纯函数测试放在同目录 `*.test.mjs` / `*.test.ts`。
 - 先减法后加法：能删或复用就不再叠兼容层；没有调用方的抽象直接删。

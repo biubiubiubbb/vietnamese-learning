@@ -133,7 +133,7 @@ test.describe('mobile-api 安全基线', () => {
 
   test('登录按 IP 限流，并先拒绝已禁用账号', async () => {
     const db = new DatabaseSync(path.join(server.dataDir, 'app.db'));
-    db.prepare('UPDATE mobile_users SET disabled = 1 WHERE username = ?').run('secreg0');
+    db.prepare("UPDATE users SET status = 'disabled' WHERE username = ?").run('secreg0');
     db.close();
 
     const disabled = await postJson(server.base, '/api/v1/auth/login', {
@@ -184,7 +184,7 @@ test('refresh 遇到被禁用账号返回 403 account_disabled 并撤销其令�
     const refreshToken = register.data.refreshToken;
 
     const db = new DatabaseSync(path.join(server.dataDir, 'app.db'));
-    db.prepare('UPDATE mobile_users SET disabled = 1 WHERE username = ?').run('secdisabled');
+    db.prepare("UPDATE users SET status = 'disabled' WHERE username = ?").run('secdisabled');
     db.close();
 
     const refreshed = await postJson(server.base, '/api/v1/auth/refresh', { refreshToken });

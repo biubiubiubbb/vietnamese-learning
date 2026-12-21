@@ -1,14 +1,14 @@
 import type {
   AudioAssetsRow,
   LessonsRow,
-  MobileCardsRow,
-  MobileLessonCompletionRow,
-  MobileLessonScoresRow,
-  MobileRefreshTokensRow,
-  MobileUsersRow,
   PronunciationRow,
   SentencesRow,
   UnitsRow,
+  UserCardsRow,
+  UserLessonCompletionsRow,
+  UserRefreshTokensRow,
+  UserScoresRow,
+  UsersRow,
   VocabRow,
 } from '@viet/shared/server/db-schema';
 export type { PronunciationRow, VocabRow };
@@ -299,29 +299,54 @@ export function parseAudioBytesRow(value: unknown): AudioBytesRow {
   return parseRow<AudioBytesRow>(value, 'audio_assets', AUDIO_BYTES_SCHEMA);
 }
 
-/* ---------- 移动端用户与进度表 ---------- */
-
-export type MobileUserRow = MobileUsersRow;
-
-const MOBILE_USER_SCHEMA = schemaOf<MobileUserRow>({
+/* ---------- 账号与进度表（与 apps/api 共用同一组 users / user_* 表） ---------- */
+export const USER_STATUSES = ['normal', 'disabled'] as const;
+export type UserStatus = (typeof USER_STATUSES)[number];
+export type UserRow = Pick<
+  UsersRow,
+  | 'id'
+  | 'username'
+  | 'password_hash'
+  | 'display_name'
+  | 'created_at'
+  | 'failed_attempts'
+  | 'locked_until'
+  | 'last_login_at'
+> & { status: UserStatus };
+type UserRaw = Pick<
+  UsersRow,
+  | 'id'
+  | 'username'
+  | 'password_hash'
+  | 'display_name'
+  | 'status'
+  | 'created_at'
+  | 'failed_attempts'
+  | 'locked_until'
+  | 'last_login_at'
+>;
+const USER_SCHEMA = schemaOf<UserRaw>({
   id: 'number',
   username: 'string',
   password_hash: 'string',
   display_name: 'string',
+  status: 'string',
   created_at: 'number',
-  disabled: 'number',
   failed_attempts: 'number',
   locked_until: 'number?',
   last_login_at: 'number?',
 });
-
-export function parseMobileUserRow(value: unknown): MobileUserRow {
-  return parseRow<MobileUserRow>(value, 'mobile_users', MOBILE_USER_SCHEMA);
+export function parseUserRow(value: unknown): UserRow {
+  const row = parseRow<UserRaw>(value, 'users', USER_SCHEMA);
+  return { ...row, status: oneOf(row.status, USER_STATUSES, 'users', 'status') };
 }
-
-export type MobileRefreshTokenRow = MobileRefreshTokensRow;
-
-const MOBILE_REFRESH_TOKEN_SCHEMA = schemaOf<MobileRefreshTokenRow>({
+export type UserStatusRow = Pick<UsersRow, 'status'> & { status: UserStatus };
+export function parseUserStatusRow(value: unknown): UserStatusRow {
+  const row = parseRow<Pick<UsersRow, 'status'>>(value, 'users', { status: 'string' });
+  return { status: oneOf(row.status, USER_STATUSES, 'users', 'status') };
+}
+export type RefreshTokenRow = UserRefreshTokensRow;
+const REFRESH_TOKEN_SCHEMA = schemaOf<RefreshTokenRow>({
   id: 'number',
   user_id: 'number',
   token_hash: 'string',
@@ -331,57 +356,44 @@ const MOBILE_REFRESH_TOKEN_SCHEMA = schemaOf<MobileRefreshTokenRow>({
   revoked_at: 'number?',
   replaced_by: 'number?',
 });
-
-export function parseMobileRefreshTokenRow(value: unknown): MobileRefreshTokenRow {
-  return parseRow<MobileRefreshTokenRow>(value, 'mobile_refresh_tokens', MOBILE_REFRESH_TOKEN_SCHEMA);
+export function parseRefreshTokenRow(value: unknown): RefreshTokenRow {
+  return parseRow<RefreshTokenRow>(value, 'user_refresh_tokens', REFRESH_TOKEN_SCHEMA);
 }
-
-export type MobileCompletionRow = Pick<MobileLessonCompletionRow, 'lesson_id'>;
-
-const MOBILE_COMPLETION_SCHEMA = schemaOf<MobileCompletionRow>({ lesson_id: 'string' });
-
-export function parseMobileCompletionRow(value: unknown): MobileCompletionRow {
-  return parseRow<MobileCompletionRow>(value, 'mobile_lesson_completion', MOBILE_COMPLETION_SCHEMA);
+export type CompletionRow = Pick<UserLessonCompletionsRow, 'lesson_id'>;
+const COMPLETION_SCHEMA = schemaOf<CompletionRow>({ lesson_id: 'string' });
+export function parseCompletionRow(value: unknown): CompletionRow {
+  return parseRow<CompletionRow>(value, 'user_lesson_completions', COMPLETION_SCHEMA);
 }
-
-export type MobileScoreRow = Pick<MobileLessonScoresRow, 'lesson_id' | 'correct' | 'total' | 'updated_at'>;
-
-const MOBILE_SCORE_SCHEMA = schemaOf<MobileScoreRow>({
+export type ScoreRow = Pick<UserScoresRow, 'lesson_id' | 'correct' | 'total' | 'at'>;
+const SCORE_SCHEMA = schemaOf<ScoreRow>({
   lesson_id: 'string',
   correct: 'number',
   total: 'number',
-  updated_at: 'number',
+  at: 'number',
 });
-
-export function parseMobileScoreRow(value: unknown): MobileScoreRow {
-  return parseRow<MobileScoreRow>(value, 'mobile_lesson_scores', MOBILE_SCORE_SCHEMA);
+export function parseScoreRow(value: unknown): ScoreRow {
+  return parseRow<ScoreRow>(value, 'user_scores', SCORE_SCHEMA);
 }
-
-export type MobileCardRow = Pick<MobileCardsRow, 'kind' | 'item_id' | 'box' | 'due_at'>;
-
-const MOBILE_CARD_SCHEMA = schemaOf<MobileCardRow>({
+export type CardRow = Pick<UserCardsRow, 'kind' | 'item_id' | 'box' | 'due'>;
+const CARD_SCHEMA = schemaOf<CardRow>({
   kind: 'string',
   item_id: 'string',
   box: 'number',
-  due_at: 'number',
+  due: 'number',
 });
-
-export function parseMobileCardRow(value: unknown): MobileCardRow {
-  const row = parseRow<MobileCardRow>(value, 'mobile_cards', MOBILE_CARD_SCHEMA);
+export function parseCardRow(value: unknown): CardRow {
+  const row = parseRow<CardRow>(value, 'user_cards', CARD_SCHEMA);
   const validBox = row.box === 1 || row.box === 2 || row.box === 3 || row.box === 4 || row.box === 5;
   if (!validBox) {
     throw new RowParseError(
-      { context: 'mobile_cards', field: 'box', actual: String(row.box), expected: '1 | 2 | 3 | 4 | 5' },
-      `mobile_cards: 复习盒编号越界 ${row.box}`,
+      { context: 'user_cards', field: 'box', actual: String(row.box), expected: '1 | 2 | 3 | 4 | 5' },
+      `user_cards: 复习盒编号越界 ${row.box}`,
     );
   }
   return row;
 }
-
-export type MobileCardBoxRow = Pick<MobileCardsRow, 'box'>;
-
-const MOBILE_CARD_BOX_SCHEMA = schemaOf<MobileCardBoxRow>({ box: 'number' });
-
-export function parseMobileCardBoxRow(value: unknown): MobileCardBoxRow {
-  return parseRow<MobileCardBoxRow>(value, 'mobile_cards', MOBILE_CARD_BOX_SCHEMA);
+export type CardBoxRow = Pick<UserCardsRow, 'box'>;
+const CARD_BOX_SCHEMA = schemaOf<CardBoxRow>({ box: 'number' });
+export function parseCardBoxRow(value: unknown): CardBoxRow {
+  return parseRow<CardBoxRow>(value, 'user_cards', CARD_BOX_SCHEMA);
 }
