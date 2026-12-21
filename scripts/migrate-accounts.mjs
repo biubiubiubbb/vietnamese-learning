@@ -13,7 +13,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
+import { createDbClient } from '@viet/shared/server/db';
 import { extractExecSql, SCHEMA_SOURCES } from './lib-db-schema.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
@@ -138,7 +138,7 @@ function main() {
     process.exitCode = 1;
     return;
   }
-  const db = new DatabaseSync(dbPath);
+  const db = createDbClient(dbPath);
   try {
     const tables = tableNames(db);
     const oldTables = OLD_TABLES.filter((table) => tables.includes(table));

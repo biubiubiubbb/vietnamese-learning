@@ -4,7 +4,7 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
+import { createDbClient } from '@viet/shared/server/db';
 import {
   countOf,
   oneOf,
@@ -151,7 +151,7 @@ test('非法数据库行在接口层返回 500，而不是静默返回错误数�
     });
     assert.equal(badUnit.status, 400, '非法 level 应在写入边界被拒绝');
 
-    const db = new DatabaseSync(path.join(dataDir, 'app.db'));
+    const db = createDbClient(path.join(dataDir, 'app.db'));
     db.prepare("UPDATE units SET level = 'B9' WHERE id = (SELECT id FROM units LIMIT 1)").run();
     db.close();
 

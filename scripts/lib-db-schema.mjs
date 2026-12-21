@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
+import { createDbClient } from '@viet/shared/server/db';
 
 /** 建表 SQL 的来源文件：api 与 mobile-api 各有一份 db.exec(`...`)。 */
 export const SCHEMA_SOURCES = ['apps/api/src/db.ts', 'apps/mobile-api/src/db.ts'];
@@ -46,7 +46,7 @@ function tsTypeFor(column) {
 export function buildSchemaTables(root) {
   const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'viet-db-schema-'));
   const dbPath = path.join(tempDir, 'app.db');
-  const db = new DatabaseSync(dbPath);
+  const db = createDbClient(dbPath);
   try {
     for (const rel of SCHEMA_SOURCES) {
       db.exec(extractExecSql(root, rel));

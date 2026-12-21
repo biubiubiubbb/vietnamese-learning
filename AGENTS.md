@@ -48,6 +48,7 @@
 - Leitner 五盒间隔只允许在 `packages/shared/src/leitner.ts` 定义（`@viet/shared/leitner`），其余包不得自建间隔常量表或同名函数，一律导入调用；盒子晋级/降级与间隔计算都走 `nextLeitnerBox` / `leitnerIntervalDays` / `leitnerDueAt`。
 - 密码哈希只允许在 `packages/shared/src/server/password.ts` 实现（`@viet/shared/server/password`）：新写入格式 `scrypt$v1$<salt>$<hash>`，校验同时兼容旧格式 `salt:hash` 与 `scrypt$salt$hash`。哈希格式解析只在 `parsePasswordHash` 边界做一次并返回 `ParsedPasswordHash`，内部逻辑只信任该类型；其余包不得自建 `hashPassword` / `verifyPassword` 或 scrypt 实现。
 - 数据库客户端与共享工具只允许在 `packages/shared/src/server/db.ts` 定义（`@viet/shared/server/db`）：`DbClient` / `DbStatement` / `DbResult`、`createDbClient`、`now`、`jsonParse`（当前无 jsonParse 调用）。各 app 的 `db.ts` 只保留路径解析、建表 SQL 并导出 `db`；其余包不得自建这些类型/函数或直接 `new DatabaseSync`。
+- 打开 SQLite 只能用 `createDbClient`（`@viet/shared/server/db`）：它会在连接打开后、任何读写之前执行 `PRAGMA busy_timeout`（默认 5000ms），并发的另一个进程持有写锁时排队等待而不是立刻 `database is locked`。`apps/`、`packages/`、`scripts/` 里直接 `new DatabaseSync` 或 `import ... from 'node:sqlite'` 会被结构规则 `db-client-single-source` 报红（唯一例外是 `packages/shared/src/server/db.ts` 本身）。
 - 判分逻辑只允许在 `packages/shared/src/quiz.ts` 定义（`@viet/shared/quiz`）：`normalizeAnswer`、`stripTones`、`checkFill`、`checkAnswer`、`evaluateAnswer`；web 与 mobile 共用同一份判分，不得各写一套。`exact` 模式保留声调严格比对，`toneless` 模式接受用户输入不带声调。
 - 账号与进度只有一套表：`users`、`user_sessions`（Web Cookie 会话）、`user_refresh_tokens`（移动端 refresh token）、`user_lesson_completions`、`user_scores`、`user_cards`；旧的 `mobile_users` / `mobile_*` 表已废弃，源码里再出现旧表名会被结构检查报红。
 - Web 练习链路（`apps/web/src/pages/PracticePage.tsx`、`apps/web/src/pages/LessonPracticePage.tsx`、`apps/web/src/components/SentencePractice.tsx`）只能经 `apps/web/src/lib/useLiveContent.ts` 从 `/api/content` 实时读取内容，不得引用静态内容模块（`../content/vocab` / `sentences` / `curriculum` 或 `@viet/shared/...`）；加载中、接口失败与空题库都要有明确提示，不得静默回退静态常量。其余 Web 页面仍读启动时 `hydrateContent()` 写入的同一份内容绑定（那边保留静态兜底）。
@@ -70,6 +71,7 @@
 
 - 改表或改列时：改 `apps/api/src/db.ts` 或 `apps/mobile-api/src/db.ts` 的建表 SQL → `node scripts/gen-db-types.mjs` 重新生成 `packages/shared/src/server/db-schema.ts` → 同步 `rows.ts` 解析器与 `scripts/smoke-runtime.mjs` 断言。生成器幂等，连续运行输出一致。
 - 两个后端共用 SQLite：先启动 `api`（它负责建表与 seed），再启动 `mobile-api`。
+- 共用同一个 `DATA_DIR`（同一个 `app.db`）的两个服务必须**串行启动**：先起 `api` 并等它 HTTP 就绪，再起 `mobile-api`。并发启动时两个进程各自跑建表 SQL 会争同一个文件的写锁，谁先拿到锁谁赢，是竞态（CI 上表现为 `database is locked`）。`scripts/smoke-mobile-web.mjs` 保持「两个服务共用一个 `DATA_DIR`」的现状，只按串行顺序启动。
 - 移动端练习口径：`apps/mobile/app/(tabs)/practice.tsx` 一局 10 题（听写固定 5 句 + 听词选义/听句选中文/补声调/中译越随机补足），出题与计分在 `apps/mobile/src/features/practice-session.ts`，判分复用 `@viet/shared/quiz`（补声调 `exact`，其余输入题 `toneless`）。得分 = 答对数 / 总题数；答对按共享 Leitner 晋级（`good`），答错回到盒子 1（`again`）并列入结算页待复习队列；完成一局逐张写入 `/api/v1/progress/cards/:kind/:itemId/grade`。
 - 升级旧数据库（仍是 `mobile_users` 等旧表）时先跑 `node scripts/migrate-accounts.mjs`（幂等，可重复执行），迁移后再用 `node scripts/check-db.mjs` 体检；脚本只在副本或目标库上按参数执行，不会自动改写源库。
 - `apps/mobile-api` 的 build 用 tsup 打包（`noExternal: ['@viet/shared']`），因为 `@viet/shared` 的 exports 指向 `.ts` 源，Node 无法在运行时直接加载。

@@ -5,7 +5,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
+import { createDbClient } from '@viet/shared/server/db';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const SCRIPT = path.join(ROOT, 'scripts/check-db.mjs');
@@ -13,7 +13,7 @@ const SCRIPT = path.join(ROOT, 'scripts/check-db.mjs');
 function createFixture(rows) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'viet-check-db-'));
   const dbPath = path.join(dir, 'app.db');
-  const db = new DatabaseSync(dbPath);
+  const db = createDbClient(dbPath);
   db.exec(`
     CREATE TABLE units (
       id TEXT PRIMARY KEY, level TEXT NOT NULL, sort_order INTEGER NOT NULL,

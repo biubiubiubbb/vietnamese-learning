@@ -5,7 +5,7 @@ import net from 'node:net';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
+import { createDbClient } from '@viet/shared/server/db';
 import {
   oneOf,
   parseJsonArray,
@@ -122,7 +122,7 @@ test('非法数据库行在接口层返回 500，而不是静默返回错误数�
     const { accessToken, account } = await register.json();
     const headers = { Authorization: `Bearer ${accessToken}` };
 
-    const db = new DatabaseSync(path.join(dataDir, 'app.db'));
+    const db = createDbClient(path.join(dataDir, 'app.db'));
     db.prepare(
       "INSERT INTO user_cards (user_id, kind, item_id, box, due) VALUES (?, 'weird', 'v1', 1, 0)",
     ).run(Number(account.id));

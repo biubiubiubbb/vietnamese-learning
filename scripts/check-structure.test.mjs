@@ -366,6 +366,23 @@ test('no-git-history-in-tests 拦截测试与脚本里依赖 git 历史对象的
   });
 });
 
+test('db-client-single-source 拦截在共享客户端之外直接 new DatabaseSync 或引入 node:sqlite', () => {
+  withRepo({
+    'scripts/a.mjs': "import { DatabaseSync } from 'node:sqlite';\nconst db = new DatabaseSync('x.db');\n",
+    'apps/api/test/b.test.mjs': "const db = new DatabaseSync('x.db');\n",
+    'apps/api/src/c.ts': "import { DatabaseSync } from 'node:sqlite';\n",
+    'packages/shared/src/server/db.ts': "import { DatabaseSync } from 'node:sqlite';\n",
+    'packages/shared/src/server/db.test.ts': "import { createDbClient } from './db';\n",
+  }, (dir) => {
+    const violations = violationsOf(dir, 'db-client-single-source');
+    assert.deepEqual(violations.map((item) => item.file).sort(), [
+      'apps/api/src/c.ts',
+      'apps/api/test/b.test.mjs',
+      'scripts/a.mjs',
+    ]);
+  });
+});
+
 test('当前仓库通过全部结构规则', () => {
   const result = checkRepo(ROOT);
   assert.deepEqual(result.violations, []);

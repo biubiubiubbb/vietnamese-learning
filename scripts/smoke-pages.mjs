@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import path from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
+import { createDbClient } from '@viet/shared/server/db';
 import { ROOT, freePort, removeTempDir, startProcess, stopAll, tempDir, waitForHttp } from './lib.mjs';
 import { Cdp, Page, createSiteServer, findChrome, launchChrome } from './lib-browser.mjs';
 
@@ -485,7 +485,7 @@ async function adminLogin(apiPort) {
 
 /** 直接改冒烟用的临时库：把词条与句子裁剪成指定内容（后台接口不允许删除被引用的词条）。 */
 function replacePracticeContent(dataDir, { vocabRows = [], sentenceRows = [] }) {
-  const db = new DatabaseSync(path.join(dataDir, 'app.db'));
+  const db = createDbClient(path.join(dataDir, 'app.db'));
   db.exec('DELETE FROM vocab');
   db.exec('DELETE FROM sentences');
   const insertVocab = db.prepare('INSERT INTO vocab (id, vi, zh, pos, tags) VALUES (?, ?, ?, ?, ?)');

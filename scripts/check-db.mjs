@@ -14,7 +14,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
+import { createDbClient } from '@viet/shared/server/db';
 import * as apiRows from '../apps/api/src/rows.ts';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
@@ -78,7 +78,7 @@ function prepareDatabase(sourcePath, inPlace) {
   }
   fs.accessSync(resolved, fs.constants.R_OK);
   if (inPlace) {
-    return { db: new DatabaseSync(resolved, { readOnly: true }), path: resolved, cleanup: () => {} };
+    return { db: createDbClient(resolved, { readOnly: true }), path: resolved, cleanup: () => {} };
   }
   const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'viet-db-check-'));
   for (const suffix of ['', '-wal', '-shm']) {
@@ -86,7 +86,7 @@ function prepareDatabase(sourcePath, inPlace) {
     if (fs.existsSync(from)) fs.copyFileSync(from, path.join(tempDir, `app.db${suffix}`));
   }
   const copyPath = path.join(tempDir, 'app.db');
-  const db = new DatabaseSync(copyPath, { readOnly: true });
+  const db = createDbClient(copyPath, { readOnly: true });
   return {
     db,
     path: copyPath,

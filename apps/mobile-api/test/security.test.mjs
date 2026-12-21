@@ -5,7 +5,7 @@ import net from 'node:net';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
+import { createDbClient } from '@viet/shared/server/db';
 
 const APP_DIR = path.resolve(import.meta.dirname, '..');
 const REGISTER_LIMIT = 3;
@@ -132,7 +132,7 @@ test.describe('mobile-api 安全基线', () => {
   });
 
   test('登录按 IP 限流，并先拒绝已禁用账号', async () => {
-    const db = new DatabaseSync(path.join(server.dataDir, 'app.db'));
+    const db = createDbClient(path.join(server.dataDir, 'app.db'));
     db.prepare("UPDATE users SET status = 'disabled' WHERE username = ?").run('secreg0');
     db.close();
 
@@ -183,7 +183,7 @@ test('refresh 遇到被禁用账号返回 403 account_disabled 并撤销其令�
     assert.equal(register.status, 201);
     const refreshToken = register.data.refreshToken;
 
-    const db = new DatabaseSync(path.join(server.dataDir, 'app.db'));
+    const db = createDbClient(path.join(server.dataDir, 'app.db'));
     db.prepare("UPDATE users SET status = 'disabled' WHERE username = ?").run('secdisabled');
     db.close();
 

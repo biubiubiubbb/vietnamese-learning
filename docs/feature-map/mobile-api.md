@@ -15,7 +15,7 @@
 
 ## 用户路径
 
-1. 启动 api（8787）与 mobile-api（3001），两者指向同一 `DATA_DIR/app.db`。
+1. 启动 api（8787）与 mobile-api（3001），两者指向同一 `DATA_DIR/app.db`（共用同一个 SQLite 文件，必须串行启动：先起 api 并等它 HTTP 就绪，再起 mobile-api；并发启动会争同一个文件的写锁，`busy_timeout` 让它排队等待而不是立刻 `database is locked`）。
 2. 客户端 `POST /api/v1/auth/register` 拿到 `accessToken` / `refreshToken`。
 3. 带 `Authorization: Bearer <accessToken>` 调 `/api/v1/content` 与 `/api/v1/progress`。
 4. 提交课次完成/得分/复习卡评分，再读 `/api/v1/progress` 核对。

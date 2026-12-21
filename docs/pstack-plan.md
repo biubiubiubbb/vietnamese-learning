@@ -489,3 +489,21 @@ harness 报红能力验证（均为临时改动，已还原）：
 - 防回归（把 CI 暴露的问题变成以后不会犯的检查）：新增结构规则 `no-git-history-in-tests`（第 17 条）——扫描 `scripts/`、`apps/`、`packages/` 下的 `.mjs/.js/.ts/.tsx`，出现 `git show` / `git log` / `git cat-file` / `git rev-list` / `git blame` / `git diff-tree` 即报红（规则定义文件 `scripts/check-structure.mjs` 与其测试文件自身除外，避免自指）。反例测试先红 1 fail → 23/23 绿。
 - `fetch-depth: 0` 的取舍：**不加**。扫完全仓确认没有别的历史依赖后，为了「将来也许要对比历史」让每次 CI 都拉全量历史不划算（克隆时间与带宽随历史增长）；将来真需要时按夹具方式补一份样本即可，规则也已经把这条路堵死成「必须固化成夹具」。
 - 验证：Node 26 与 Node 24 各跑一次完整 `bash scripts/verify.sh`，两版末行都是 `VERIFY PASSED`。
+
+## 21. 第十二轮：CI 并发写 SQLite 导致 `database is locked`
+
+- 现象：CI Run 50829220696，node 24 通过、node 26 失败（同一个信号：本地绿、CI 红，这次是竞态，node 24 恰好赢了）。失败点在 `verify.sh` 最后一步 mobile web smoke 里 api 进程自己退出、退出码 1：
+  `Error: api 提前退出：apps/api/dist/index.js:27 db.exec(...)` / `Error: database is locked  code: 'ERR_SQLITE_ERROR', errcode: 5`。
+- 根因确认（不是猜测）：
+  1. `scripts/smoke-mobile-web.mjs` 里 api 与 mobile-api 的两处 `startProcess` 连着写，两个进程**同时**启动，且共用同一个 `DATA_DIR` → 同一个 `app.db` 文件；
+  2. `packages/shared/src/server/db.ts` 的 `createDbClient` 只做 `new DatabaseSync(path)`，没有设置 `busy_timeout`（默认 0）→ 别人持有写锁时立刻 `SQLITE_BUSY`，不等待；
+  3. 两个进程启动时都跑自己的建表/初始化 SQL（`apps/api/src/db.ts` 与 `apps/mobile-api/src/db.ts` 里的 `db.exec`），于是并发争同一个文件的写锁，谁输谁 `SQLITE_BUSY`——纯竞态，本地一般也是赢的那一方，所以本地一直是绿的。
+- 治本：`createDbClient` 打开连接后、任何读写之前执行 `PRAGMA busy_timeout = 5000`（`DEFAULT_BUSY_TIMEOUT_MS`，可按连接覆盖）。已确认 `apps/api/src/db.ts` 与 `apps/mobile-api/src/db.ts` 都走这一个共享实现，没有自己 `new DatabaseSync`。
+- 治标：`scripts/smoke-mobile-web.mjs` 改成串行启动——先起 api 并等它 HTTP 就绪，再起 mobile-api（仍共用同一个 `DATA_DIR`，覆盖「两个服务共享一个库」这个真实场景）。`scripts/smoke-runtime.mjs` 本来就是串行（先 api 后 mobile-api），`scripts/smoke-web.mjs` 与 `scripts/smoke-pages.mjs` 只启动 api，无需改动。
+- 防回归：
+  - `packages/shared/src/server/db.test.ts` 新增两条：① 连接确实带 `busy_timeout`（`PRAGMA busy_timeout` 读回 5000，自定义值 1234 也生效）；② 真并发用例：子进程 `BEGIN IMMEDIATE` 持有写锁 800ms，主进程立刻写——必须阻塞等待（耗时 ≥ 300ms）后成功，而不是抛 `SQLITE_BUSY`。去掉 `PRAGMA` 时这条测试报 `Error: database is locked code: 'ERR_SQLITE_ERROR'`（红），加回即绿。
+  - 新增结构规则 `db-client-single-source`（第 18 条）：`apps/`、`packages/`、`scripts/` 里出现 `new DatabaseSync` 或 `from 'node:sqlite'` 即报红（唯一例外 `packages/shared/src/server/db.ts`），防止以后有人绕过 `createDbClient` 也就绕过了 `busy_timeout`。为此把 9 个脚本/测试文件里的直连改成 `createDbClient`（`scripts/check-db.mjs` 等只读场景用 `createDbClient(path, { readOnly: true })`）。
+- 验证：
+  - 临时把 mobile web smoke 改回**并发启动**跑一轮（跑完还原）：11 项检查全过、无 `database is locked`；串行启动同样 11 项全过。
+  - 负对照：临时去掉 `PRAGMA busy_timeout` 并重建 dist 后再并发启动，锁竞争没有稳定复现（竞态本来就看谁先拿到锁），所以以单元测试层的确定性用例（上面第 ② 条）作为「没有 busy_timeout 就会报错」的证据。
+  - Node 26 与 Node 24 各跑一次完整 `bash scripts/verify.sh`，两版末行都是 `VERIFY PASSED`。

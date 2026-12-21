@@ -138,6 +138,7 @@ async function main() {
     throw new Error('expo export 后缺少 index.html');
   }
 
+  let mobile;
   const api = startProcess('api', process.execPath, ['apps/api/dist/index.js'], {
     env: {
       ...process.env,
@@ -148,16 +149,6 @@ async function main() {
       COOKIE_SECURE: '0',
     },
   });
-  const mobile = startProcess('mobile-api', process.execPath, ['apps/mobile-api/dist/index.js'], {
-    env: {
-      ...process.env,
-      DATA_DIR: dataDir,
-      PORT: String(mobilePort),
-      JWT_SECRET: 'smoke-mobile-web-secret',
-      NODE_ENV: 'test',
-      CORS_ORIGINS: siteBase,
-    },
-  });
   const site = createStaticServer(exportDir);
   await new Promise((resolve) => site.listen(sitePort, '127.0.0.1', resolve));
   let chrome;
@@ -165,6 +156,18 @@ async function main() {
   let page;
   try {
     await waitForHttp(`${apiBase}/api/config`, { proc: api, label: 'api' });
+    // 串行启动：api 与 mobile-api 共用同一个 DATA_DIR（同一个 app.db），同时启动会争写锁（各自跑建表 SQL），
+    // 谁先拿到锁谁赢，是竞态——CI 上表现为 "database is locked"。这里先等 api HTTP 就绪再起 mobile-api。
+    mobile = startProcess('mobile-api', process.execPath, ['apps/mobile-api/dist/index.js'], {
+      env: {
+        ...process.env,
+        DATA_DIR: dataDir,
+        PORT: String(mobilePort),
+        JWT_SECRET: 'smoke-mobile-web-secret',
+        NODE_ENV: 'test',
+        CORS_ORIGINS: siteBase,
+      },
+    });
     await waitForHttp(`${mobileBase}/api/v1/auth/login`, { proc: mobile, label: 'mobile-api' });
     const content = await (await fetch(`${apiBase}/api/content`)).json();
     const firstUnit = content.units[0];

@@ -584,6 +584,50 @@ const RULES = [
     },
   },
   {
+    id: 'db-client-single-source',
+    description: '禁止在 apps/、packages/、scripts/ 里直接 new DatabaseSync 或引入 node:sqlite，必须走 @viet/shared/server/db 的 createDbClient（它负责设置 busy_timeout）',
+    check({ rootDir }) {
+      const violations = [];
+      const allowed = new Set([
+        'packages/shared/src/server/db.ts',
+        // 规则自身与它的反例夹具里会出现这些字面量
+        'scripts/check-structure.mjs',
+        'scripts/check-structure.test.mjs',
+      ]);
+      const pattern = /\bnew\s+DatabaseSync\b|from\s+['"]node:sqlite['"]|require\(\s*['"]node:sqlite['"]\s*\)/;
+      const walk = (dir) => {
+        if (!fs.existsSync(dir)) return;
+        for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+          const full = path.join(dir, entry.name);
+          if (entry.isDirectory()) {
+            if (entry.name === 'node_modules' || entry.name === 'dist' || entry.name === '.git' || entry.name === '.expo') continue;
+            walk(full);
+            continue;
+          }
+          if (!/\.(mjs|cjs|js|ts|tsx)$/.test(entry.name)) continue;
+          const rel = path.relative(rootDir, full).split(path.sep).join('/');
+          if (allowed.has(rel)) continue;
+          const lines = fs.readFileSync(full, 'utf8').split('\n');
+          for (let index = 0; index < lines.length; index += 1) {
+            const line = lines[index];
+            if (!pattern.test(line)) continue;
+            violations.push({
+              rule: this.id,
+              file: rel,
+              line: index + 1,
+              message: `不得直接打开 SQLite（new DatabaseSync / node:sqlite），改用 @viet/shared/server/db 的 createDbClient：${line.trim().slice(0, 80)}`,
+            });
+            break; // 每个文件只报第一处，避免刷屏
+          }
+        }
+      };
+      walk(path.join(rootDir, 'scripts'));
+      walk(path.join(rootDir, 'apps'));
+      walk(path.join(rootDir, 'packages'));
+      return violations;
+    },
+  },
+  {
     id: 'feature-map-verification-entries',
     description: 'docs/feature-map/ 每个功能页必须有「验证入口」小节且其中引用的仓库路径真实存在；README.md 总入口必须存在',
     check({ rootDir }) {

@@ -27,7 +27,7 @@ Expo 客户端的学习主流程：登录/注册 → 首页继续学习与今日
 ## 验证入口
 
 - 自动验证：有。
-- `node scripts/smoke-mobile-web.mjs` — 用 Expo 官方 web 导出 + 无头 Chrome 跑移动端页面级流程（`expo export --clear --platform web` 并注入 `EXPO_PUBLIC_API_URL` 指向临时 mobile-api；临时 api + mobile-api 共用临时 DATA_DIR，mobile-api 的 `CORS_ORIGINS` 放行静态站来源）：
+- `node scripts/smoke-mobile-web.mjs` — 用 Expo 官方 web 导出 + 无头 Chrome 跑移动端页面级流程（`expo export --clear --platform web` 并注入 `EXPO_PUBLIC_API_URL` 指向临时 mobile-api；临时 api + mobile-api 共用临时 DATA_DIR，mobile-api 的 `CORS_ORIGINS` 放行静态站来源；两个服务**串行启动**：先起 api 并等它 HTTP 就绪再起 mobile-api，共用同一个 `app.db` 时并发启动会争写锁）：
   - 未登录访问首页重定向到登录页（`欢迎回来`、`越语学堂`、`出发学习`）；
   - 点「还没有账号？去注册」填用户名/密码/昵称注册 → 首页显示 `你好，网页同学`、`今日待复习`、`继续学习`、当前单元与 `第 1 课 · 课次标题`；
   - 首页发音热身回归：显示 `发音热身 · ngang 平声` 与 `tone.example.vi` / `tone.example.zh`（如 `ba` / `(三 / 爸爸)`），且页面不含兜底文案 `Xin chào`；

@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { DatabaseSync } from 'node:sqlite';
+import { createDbClient } from '@viet/shared/server/db';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const SCRIPT = path.join(ROOT, 'scripts/migrate-accounts.mjs');
@@ -13,7 +13,7 @@ const SCRIPT = path.join(ROOT, 'scripts/migrate-accounts.mjs');
 function createLegacyDb() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'viet-migrate-'));
   const dbPath = path.join(dir, 'app.db');
-  const db = new DatabaseSync(dbPath);
+  const db = createDbClient(dbPath);
   db.exec(`
     CREATE TABLE users (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -98,7 +98,7 @@ function runMigration(dbPath) {
 }
 
 function tablesOf(dbPath) {
-  const db = new DatabaseSync(dbPath, { readOnly: true });
+  const db = createDbClient(dbPath, { readOnly: true });
   try {
     return db
       .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")
@@ -116,7 +116,7 @@ test('迁移把 mobile_* 数据搬进统一表并删除旧表，重复执行结�
     assert.equal(first.status, 0, first.stderr + first.stdout);
     assert.match(first.stdout, /MIGRATE ACCOUNTS PASSED/);
 
-    const db = new DatabaseSync(dbPath, { readOnly: true });
+    const db = createDbClient(dbPath, { readOnly: true });
     const users = db.prepare('SELECT id, username, display_name, status, failed_attempts FROM users ORDER BY id').all();
     assert.equal(users.length, 2, '同名账号应复用同一个 users 行');
     const mobile = users.find((row) => row.username === 'mobileman');
@@ -165,7 +165,7 @@ test('迁移把 mobile_* 数据搬进统一表并删除旧表，重复执行结�
     assert.equal(second.status, 0, second.stderr + second.stdout);
     assert.match(second.stdout, /MIGRATE ACCOUNTS SKIPPED/);
 
-    const check = new DatabaseSync(dbPath, { readOnly: true });
+    const check = createDbClient(dbPath, { readOnly: true });
     assert.equal(Number(check.prepare('SELECT COUNT(*) AS n FROM users').get().n), 2);
     assert.equal(Number(check.prepare('SELECT COUNT(*) AS n FROM user_refresh_tokens').get().n), 1);
     assert.equal(Number(check.prepare('SELECT COUNT(*) AS n FROM user_cards').get().n), 1);
