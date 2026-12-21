@@ -43,13 +43,14 @@
 - 禁止 `@ts-ignore`、`@ts-expect-error`、`@ts-nocheck`、`eslint-disable`、`as any`。
 - 所有 `apps/*/src`、`apps/*/app` 与 `packages/*/src` 禁止 `any` 类型。
 - 数据库查询返回 `unknown`，读取行数据必须经 `apps/api/src/rows.ts` 或 `apps/mobile-api/src/rows.ts` 的解析器转成行类型；字段缺失、类型不符或枚举越界会抛错（接口返回 500），不要用回退值静默继续。后台写入接口在边界校验枚举与 JSON 字段。
-- 数据库列名的唯一事实来源是生成的 `packages/shared/src/server/db-schema.ts`（由 `node scripts/gen-db-types.mjs` 从 `apps/api/src/db.ts` 与 `apps/mobile-api/src/db.ts` 的建表 SQL 建临时库推导，覆盖全部表含 `mobile_*`）；`rows.ts` 的表行类型必须从它派生（别名 / `Pick` / `Omit`），不得手抄列名。改表或改列后先改 `db.ts` 的建表 SQL，再运行 `node scripts/gen-db-types.mjs` 重新生成并提交；`node scripts/check-db-schema.mjs` 会在 verify 中检查两者一致。
+- 数据库列名的唯一事实来源是生成的 `packages/shared/src/server/db-schema.ts`（由 `node scripts/gen-db-types.mjs` 从 `apps/api/src/db.ts` 与 `apps/mobile-api/src/db.ts` 的建表 SQL 建临时库推导，覆盖全部表含统一账号与进度表）；`rows.ts` 的表行类型必须从它派生（别名 / `Pick` / `Omit`），不得手抄列名。改表或改列后先改 `db.ts` 的建表 SQL，再运行 `node scripts/gen-db-types.mjs` 重新生成并提交；`node scripts/check-db-schema.mjs` 会在 verify 中检查两者一致。
 - `packages/*` 只能相对导入包内文件，不得依赖外部模块；例外：`packages/mobile-contracts` 可定向引用 `@viet/shared/leitner`；`packages/shared/src/server/` 下的后端专用模块可引用 `node:` 内置模块（不得从 shared 主入口再导出，避免进入前端 bundle）。
 - Leitner 五盒间隔只允许在 `packages/shared/src/leitner.ts` 定义（`@viet/shared/leitner`），其余包不得自建间隔常量表或同名函数，一律导入调用；盒子晋级/降级与间隔计算都走 `nextLeitnerBox` / `leitnerIntervalDays` / `leitnerDueAt`。
 - 密码哈希只允许在 `packages/shared/src/server/password.ts` 实现（`@viet/shared/server/password`）：新写入格式 `scrypt$v1$<salt>$<hash>`，校验同时兼容旧格式 `salt:hash` 与 `scrypt$salt$hash`。哈希格式解析只在 `parsePasswordHash` 边界做一次并返回 `ParsedPasswordHash`，内部逻辑只信任该类型；其余包不得自建 `hashPassword` / `verifyPassword` 或 scrypt 实现。
 - 数据库客户端与共享工具只允许在 `packages/shared/src/server/db.ts` 定义（`@viet/shared/server/db`）：`DbClient` / `DbStatement` / `DbResult`、`createDbClient`、`now`、`jsonParse`（当前无 jsonParse 调用）。各 app 的 `db.ts` 只保留路径解析、建表 SQL 并导出 `db`；其余包不得自建这些类型/函数或直接 `new DatabaseSync`。
 - 判分逻辑只允许在 `packages/shared/src/quiz.ts` 定义（`@viet/shared/quiz`）：`normalizeAnswer`、`stripTones`、`checkFill`、`checkAnswer`、`evaluateAnswer`；web 与 mobile 共用同一份判分，不得各写一套。`exact` 模式保留声调严格比对，`toneless` 模式接受用户输入不带声调。
 - 账号与进度只有一套表：`users`、`user_sessions`（Web Cookie 会话）、`user_refresh_tokens`（移动端 refresh token）、`user_lesson_completions`、`user_scores`、`user_cards`；旧的 `mobile_users` / `mobile_*` 表已废弃，源码里再出现旧表名会被结构检查报红。
+- Web 练习链路（`apps/web/src/pages/PracticePage.tsx`、`apps/web/src/pages/LessonPracticePage.tsx`、`apps/web/src/components/SentencePractice.tsx`）只能经 `apps/web/src/lib/useLiveContent.ts` 从 `/api/content` 实时读取内容，不得引用静态内容模块（`../content/vocab` / `sentences` / `curriculum` 或 `@viet/shared/...`）；加载中、接口失败与空题库都要有明确提示，不得静默回退静态常量。其余 Web 页面仍读启动时 `hydrateContent()` 写入的同一份内容绑定（那边保留静态兜底）。
 - 依赖白名单：`api` / `web` / `admin` 只能用 `@viet/shared`；`mobile` 可用 `@viet/mobile-contracts` 与 `@viet/shared`；`mobile-api` 可用 `@viet/mobile-contracts` 与 `@viet/shared`；禁止跨 app 相对导入。
 - `apps/mobile-api` 必须从 `@viet/mobile-contracts/types` 导入 DTO，不得本地重抄契约接口。响应形状以 contracts 为准。
 - `apps/web/src/content` 下除 `live.ts` 外只能是 `export * from '@viet/shared/...'`。

@@ -20,7 +20,7 @@
 | 发音与字母 | `docs/feature-map/pronunciation.md` | `node scripts/smoke-pages.mjs pronunciation` | 有 |
 | 音频 | `docs/feature-map/audio.md` | `node scripts/smoke-runtime.mjs` | 有 |
 | 复习与 Leitner 进度 | `docs/feature-map/review-leitner.md` | `npm test -w @viet/shared`、`node scripts/smoke-runtime.mjs` | 有 |
-| Web 练习 | `docs/feature-map/web-practice.md` | `npm test -w @viet/web`、`node scripts/smoke-pages.mjs practice` | 有 |
+| Web 练习 | `docs/feature-map/web-practice.md` | `npm test -w @viet/web`、`node scripts/smoke-pages.mjs practice`、`node scripts/smoke-pages.mjs live-content` | 有 |
 | Admin 后台编辑 | `docs/feature-map/admin-backend.md` | `node scripts/smoke-runtime.mjs`、`node scripts/smoke-web.mjs`、`npm test -w @viet/api` | 有 |
 | 账号登录与注册 | `docs/feature-map/account-auth.md` | `node scripts/smoke-runtime.mjs`、`npm test -w @viet/api`、`npm test -w @viet/mobile-api` | 有 |
 | 移动端学习流程 | `docs/feature-map/mobile-learning.md` | `node scripts/smoke-mobile-web.mjs`、`npm test -w @viet/mobile` | 有 |
@@ -45,7 +45,7 @@
 - `bash scripts/verify.sh`：全量验证（typecheck、单测、build、preflight dev、只读数据库体检、结构检查、功能地图覆盖率、runtime smoke、web smoke）。
 - `node scripts/control-viet.mjs doctor`：检查依赖、端口占用、构建产物新鲜度。
 - `node scripts/control-viet.mjs smoke runtime` / `node scripts/control-viet.mjs smoke web`：单独跑某个 smoke 组。
-- `node scripts/smoke-pages.mjs [practice|vocabulary|lesson-practice|pronunciation]`：无头 Chrome 交互式页面断言（`/practice`、`/vocabulary`、课次练习、`/pronunciation`）。
+- `node scripts/smoke-pages.mjs [practice|vocabulary|lesson-practice|pronunciation|live-content]`：无头 Chrome 交互式页面断言（`/practice`、`/vocabulary`、课次练习、`/pronunciation`、练习题库实时读取后台内容）。
 - `node scripts/smoke-mobile-web.mjs`：Expo web 导出 + 无头 Chrome 驱动移动端页面（登录 → 注册 → 首页 → 学习地图 → 课次 → 练习 tab/音频 → 复习 → 练习一局 10 题 → 我的 → 重置进度 → 退出登录）。
 - `node scripts/control-viet.mjs db`：只读数据库体检（`scripts/check-db.mjs`）。
 - `node scripts/preflight.mjs`：部署前生产配置检查。

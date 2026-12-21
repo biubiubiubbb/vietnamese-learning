@@ -442,3 +442,22 @@ harness 报红能力验证（均为临时改动，已还原）：
   - 页面级 `scripts/smoke-mobile-web.mjs` 新增断言「练习一局 10 题」：先把全部词句卡推到盒子 1 以上 → 页面上开始一局并逐题作答 10 题（选择题按题卡 id 从内容里取正确释义选对，输入题故意输入 `xin loi` 答错）→ 断言五种题型都出现、每题有对错反馈与正确答案、结算页 `答对 X / 10 题` 与 `得分 Y%` 和实测答对数一致、待复习队列条数 = 答错数、`/api/v1/progress` 的盒位答对晋级一级 / 答错回到盒子 1、点「去复习」进入复习页。实测通过「答对 3/10（30%）/ 5 类题型全出现 / 待复习 7 张 / 盒位与答对记录一致」。
   - 练习 tab 渲染断言同步为「每局 5 题 / 每局 1～2 题 / 开始一局练习（10 题）」。
 - 已知限制：待复习队列里的错题卡回到盒子 1 后 `dueAt = 现在 + 1 天`（共享 Leitner 口径），所以当天在「复习」tab 不会立即出现（复习 tab 只列到期的已有卡与从未学过的条目的新卡）；结算页「去复习」按钮进入复习页，错题明细在结算页的待复习队列里。
+
+## 18. 第八轮 U28：Web 练习题库改为实时读取后台内容
+
+- 问题：`/practice` 与课次练习页直接 import 静态内容模块（`apps/web/src/content/vocab` / `sentences` / `curriculum`，实际是 `@viet/shared` 的 `let` 活绑定）。虽然 `apps/web/src/App.tsx` 启动时 `hydrateContent()` 会用 `GET /api/content` 的返回值覆盖这些活绑定，但存在两个缺口：① SPA 内跳转进练习页不会重新拉取内容，后台改完内容要整页刷新才生效；② `hydrateContent()` 失败时静默保留静态常量，让人误以为后台内容生效了。移动端本来就调 `/api/v1/content`（同一份 SQLite 内容），无差异。
+- 实现：
+  - `apps/web/src/lib/liveContent.ts`（纯函数，无 React/无 apiBase 依赖）：`parseLiveContent(payload: unknown)` 校验 `/api/content` 返回形状（缺少词条/句子/发音数据抛中文错误），`fetchLiveContent(url)` 用 `cache: 'no-store'` 请求并在非 2xx 抛 `内容接口返回 ${status}`；`isEmptyContent`、`lessonOfContent`、`unitOfLessonInContent`、`nextLessonInContent`、`sentencesOfLessonInContent`、`exercisesOfLessonInContent` 从接口数据计算，替代静态内容函数。
+  - `apps/web/src/lib/useLiveContent.ts`：`useLiveContent()` 返回 `{ status: 'loading' | 'ready' | 'error', content, error, reload }`，每次挂载（进入练习页）都重新拉取；失败时 `content = null`，不回退静态常量。
+  - `apps/web/src/pages/PracticePage.tsx`：出题函数改为接收接口来的 `vocab` / `sentences`；三态 UI——加载中「正在加载练习题…」、失败「练习题加载失败」+ 错误文案 + 「重试」、词句都为空「题库还是空的」；题型候选为空时显示「这个题型暂时没有题目」。
+  - `apps/web/src/pages/LessonPracticePage.tsx` 与 `apps/web/src/components/SentencePractice.tsx`：课次练习页改用 `useLiveContent` 取课次/单元/下一课/句子练习，`SentencePractice` 的 props 由 `lessonId` 改为 `sentences: Sentence[]`，不再直接读静态内容模块。
+  - 结构检查新增规则 `web-practice-live-content`（第 15 条）：上述三个练习链路文件出现对 `../content/vocab|sentences|curriculum` 或 `@viet/shared/vocab|sentences|curriculum` 的 import 即报红；反例测试先红后绿。
+  - 保留的静态引用（记账，不在练习链路）：`AdventureMap` / `CurriculumPage` / `UnitPage` / `HomePage` / `LessonPage`（课程浏览）、`VocabularyPage`（词汇页）、`ReviewPage` 与 `SentenceSection`（复习与课次句子区）、`ProgressPage` / `Layout`（进度与导航到期数）仍读启动时 `hydrateContent()` 写入的同一份内容绑定；静态常量本身继续作为 api 种子（`apps/api/src/seed.ts`）与上述页面在 API 不可用时的兜底，未删除。
+- 验证：
+  - `npm test -w @viet/web`：`apps/web/src/lib/liveContent.test.mjs` 4 项（接口 500 抛错不回退、结构非法抛错、合法内容与空态判定、课次筛选与导航计算），web 测试 12/12 通过。
+  - `node scripts/smoke-pages.mjs live-content`（先红：旧代码报「等待超时（课次练习页出现后台刚改的句子）」）：4 项全过——① 直接改临时库句子表后从 `/learn` 经 SPA 跳转进课次练习页（不刷新整页）出现并作答新句子；② 把词表裁剪为唯一新词「实时词条」后 `/practice` 出现该词并输入去调拼音判对；③ 清空词句后显示「题库还是空的」且无题目；④ 停掉 api 后显示「练习题加载失败」+「重试」且无题目。
+  - 结构检查反例测试先红 1 fail → `node --test scripts/check-structure.test.mjs` 21/21 通过；`node scripts/check-structure.mjs` 15 条规则 135 个文件 0 违例。
+  - `bash scripts/verify.sh` 全绿末行 `VERIFY PASSED`。
+- 选择与理由：
+  - 练习链路不依赖 `hydrateContent()` 的全局状态，而是自带取数 hook 每次进入重新拉取——这样 SPA 内跳转也能拿到后台最新内容，且错误态/空态可区分，不会被全局兜底掩盖。
+  - 不删除静态内容常量：`apps/api/src/seed.ts` 仍以它为种子，其他页面也仍依赖启动时 hydrate 的绑定；按主人要求「旧的静态常量在练习链路不再使用后删除或降级」——在练习链路已完全不再引用，并用结构规则钉死。

@@ -1,8 +1,14 @@
 import { useState } from 'react';
 import { useParams, Link, Navigate } from 'react-router-dom';
-import { lessonById, unitOfLesson, getNextLesson } from '../content/curriculum';
-import { exercisesOfLesson } from '../content/sentences';
 import { type Exercise } from '../content/types';
+import {
+  exercisesOfLessonInContent,
+  lessonOfContent,
+  nextLessonInContent,
+  sentencesOfLessonInContent,
+  unitOfLessonInContent,
+} from '../lib/liveContent';
+import { useLiveContent } from '../lib/useLiveContent';
 import { useProgress } from '../components/ProgressContext';
 import { checkFill } from '@viet/shared/quiz';
 import { speak, stopSpeaking } from '../lib/speech';
@@ -123,17 +129,38 @@ function FillExercise({ ex, onResult }: { ex: Extract<Exercise, { type: 'fill' }
 export default function LessonPracticePage() {
   const { lessonId } = useParams<{ lessonId: string }>();
   const { state, complete, score } = useProgress();
-  const lesson = lessonId ? lessonById.get(lessonId) : undefined;
+  const { status, content, error, reload } = useLiveContent();
   const [sentenceAnswers, setSentenceAnswers] = useState<Record<string, boolean>>({});
   const [lessonAnswers, setLessonAnswers] = useState<Record<string, boolean>>({});
 
+  if (status === 'loading') {
+    return (
+      <div className="container" style={{ paddingTop: 60, paddingBottom: 60, textAlign: 'center' }}>
+        <p className="muted">正在加载练习题…</p>
+      </div>
+    );
+  }
+  if (status === 'error' || !content) {
+    return (
+      <div className="container" style={{ paddingTop: 60, paddingBottom: 60 }}>
+        <div className="card" style={{ textAlign: 'center', padding: 40, maxWidth: 560, margin: '0 auto' }}>
+          <div style={{ fontSize: 20, fontWeight: 800, marginBottom: 6 }}>练习题加载失败</div>
+          <p className="muted mb16">{error ?? '内容接口不可用'}</p>
+          <button type="button" className="btn btn-primary" onClick={reload}>重试</button>
+        </div>
+      </div>
+    );
+  }
+
+  const lesson = lessonOfContent(content, lessonId);
   if (!lesson) return <Navigate to="/learn" replace />;
-  const unit = unitOfLesson(lesson);
+  const unit = unitOfLessonInContent(content, lesson);
   if (!unit) return <Navigate to="/learn" replace />;
-  const next = getNextLesson(lesson.id);
+  const next = nextLessonInContent(content, lesson.id);
   const isDone = state.completedLessons.includes(lesson.id);
 
-  const sentenceExercises = exercisesOfLesson(lesson.id);
+  const sentenceExercises = exercisesOfLessonInContent(content, lesson.id);
+  const lessonSentences = sentencesOfLessonInContent(content, lesson.id);
   const total = sentenceExercises.length + lesson.exercises.length;
   const answeredCount = Object.keys(sentenceAnswers).length + Object.keys(lessonAnswers).length;
   const allLessonAnswered = lesson.exercises.every((ex) => lessonAnswers[ex.id] !== undefined);
@@ -197,7 +224,7 @@ export default function LessonPracticePage() {
                 <span className="chip">已答 {Object.keys(sentenceAnswers).length}/{sentenceExercises.length}</span>
               </div>
               <SentencePractice
-                lessonId={lesson.id}
+                sentences={lessonSentences}
                 onAnswer={(exId, ok) => setSentenceAnswers((prev) => ({ ...prev, [exId]: ok }))}
               />
             </section>

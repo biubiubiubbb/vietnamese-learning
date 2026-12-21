@@ -327,6 +327,23 @@ test("feature-map-verification-entries 要求 docs/feature-map/README.md 存在"
   });
 });
 
+test('web-practice-live-content 拦截练习链路重新引用静态内容常量', () => {
+  withRepo({
+    'apps/web/src/pages/PracticePage.tsx': "import { VOCAB } from '../content/vocab';\nexport const a = VOCAB;\n",
+    'apps/web/src/pages/LessonPracticePage.tsx': "import { exercisesOfLesson } from '../content/sentences';\nexport const b = exercisesOfLesson;\n",
+    'apps/web/src/components/SentencePractice.tsx': "import { lessonById } from '../content/curriculum';\nexport const c = lessonById;\n",
+    'apps/web/src/pages/VocabularyPage.tsx': "import { VOCAB } from '../content/vocab';\nexport const d = VOCAB;\n",
+    'apps/web/src/lib/liveContent.ts': "export const x = 1;\n",
+  }, (dir) => {
+    const violations = violationsOf(dir, 'web-practice-live-content');
+    assert.deepEqual(violations.map((item) => item.file).sort(), [
+      'apps/web/src/components/SentencePractice.tsx',
+      'apps/web/src/pages/LessonPracticePage.tsx',
+      'apps/web/src/pages/PracticePage.tsx',
+    ]);
+  });
+});
+
 test('当前仓库通过全部结构规则', () => {
   const result = checkRepo(ROOT);
   assert.deepEqual(result.violations, []);

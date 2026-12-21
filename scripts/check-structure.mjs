@@ -458,6 +458,42 @@ const RULES = [
     },
   },
   {
+    id: 'web-practice-live-content',
+    description: '练习链路（/practice、课次练习、句子练习）只能从 /api/content 实时读取内容，不得再引用静态内容常量',
+    check({ files }) {
+      const violations = [];
+      const practiceFiles = new Set([
+        'apps/web/src/pages/PracticePage.tsx',
+        'apps/web/src/pages/LessonPracticePage.tsx',
+        'apps/web/src/components/SentencePractice.tsx',
+      ]);
+      const forbidden = new Set([
+        '../content/vocab',
+        '../content/sentences',
+        '../content/curriculum',
+        '@viet/shared/vocab',
+        '@viet/shared/sentences',
+        '@viet/shared/curriculum',
+      ]);
+      const importPattern = /\bfrom\s*['"]([^'"]+)['"]/g;
+      for (const file of files) {
+        if (!practiceFiles.has(file.path)) continue;
+        file.text.split('\n').forEach((line, index) => {
+          for (const match of line.matchAll(importPattern)) {
+            if (!forbidden.has(match[1])) continue;
+            violations.push({
+              rule: this.id,
+              file: file.path,
+              line: index + 1,
+              message: `练习链路只能从 /api/content 实时读取内容，不得引用静态内容模块「${match[1]}」`,
+            });
+          }
+        });
+      }
+      return violations;
+    },
+  },
+  {
     id: 'feature-map-verification-entries',
     description: 'docs/feature-map/ 每个功能页必须有「验证入口」小节且其中引用的仓库路径真实存在；README.md 总入口必须存在',
     check({ rootDir }) {

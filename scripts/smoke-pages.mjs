@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { ROOT, freePort, removeTempDir, startProcess, stopAll, tempDir, waitForHttp } from './lib.mjs';
 import { Cdp, Page, createSiteServer, findChrome, launchChrome } from './lib-browser.mjs';
 
@@ -458,11 +460,120 @@ async function runPronunciation(ctx) {
   });
 }
 
+
+/** SPA 内跳转（不刷新页面），用于验证页面在进入时自己拉取内容。 */
+async function spaNavigate(page, target) {
+  await page.evaluate(`(() => {
+    window.history.pushState({}, '', ${JSON.stringify(target)});
+    window.dispatchEvent(new PopStateEvent('popstate', { state: window.history.state }));
+    return true;
+  })()`);
+}
+
+/** 管理员登录，返回 admin_session Cookie（后台改内容的真实入口）。 */
+async function adminLogin(apiPort) {
+  const response = await fetch(`http://127.0.0.1:${apiPort}/api/auth/login`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username: 'admin', password: ADMIN_PASSWORD }),
+  });
+  assert.equal(response.status, 200, '管理员登录失败');
+  const cookie = response.headers.getSetCookie().find((item) => item.startsWith('admin_session='));
+  assert.ok(cookie, '管理员登录应下发 admin_session Cookie');
+  return cookie.split(';')[0];
+}
+
+/** 直接改冒烟用的临时库：把词条与句子裁剪成指定内容（后台接口不允许删除被引用的词条）。 */
+function replacePracticeContent(dataDir, { vocabRows = [], sentenceRows = [] }) {
+  const db = new DatabaseSync(path.join(dataDir, 'app.db'));
+  db.exec('DELETE FROM vocab');
+  db.exec('DELETE FROM sentences');
+  const insertVocab = db.prepare('INSERT INTO vocab (id, vi, zh, pos, tags) VALUES (?, ?, ?, ?, ?)');
+  for (const row of vocabRows) insertVocab.run(row.id, row.vi, row.zh, row.pos, '[]');
+  const insertSentence = db.prepare(
+    'INSERT INTO sentences (id, lesson_id, sort_order, vi, zh, tag, chunks, exercises) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+  );
+  for (const row of sentenceRows) {
+    insertSentence.run(row.id, row.lessonId, row.order, row.vi, row.zh, row.tag, '[]', '[]');
+  }
+  db.close();
+}
+
+async function runLiveContent(ctx) {
+  const { page, siteBase, apiPort, content, dataDir, stopApi } = ctx;
+  console.log('web 练习题库实时读取后台内容');
+
+  // 先整页加载一次：此时 App 已经在启动时把内容灌进全局模块，
+  // 后面的 SPA 内跳转才能证明「进入练习页时自己重新拉内容」。
+  await page.navigate(`${siteBase}/learn`);
+  await page.waitFor('document.readyState === "complete"', { label: '学习页加载' });
+
+  await check('后台改句子后进入课次练习页用新内容（不刷新页面）', async () => {
+    const adminCookie = await adminLogin(apiPort);
+    const target = content.sentences.find((item) => Array.isArray(item.exercises) && item.exercises.length > 0);
+    assert.ok(target, '题库里应有带练习的句子');
+    const newZh = '实时改过的句子';
+    const updated = await fetch(`http://127.0.0.1:${apiPort}/api/admin/sentences/${target.id}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', Cookie: adminCookie },
+      body: JSON.stringify({
+        lessonId: target.lessonId,
+        vi: target.vi,
+        zh: newZh,
+        tag: target.tag,
+        chunks: target.chunks ?? [],
+        exercises: target.exercises ?? [],
+      }),
+    });
+    assert.equal(updated.status, 200, '后台改句子失败');
+    await spaNavigate(page, `/lesson/${target.lessonId}/practice`);
+    await page.waitFor(`document.body.innerText.includes(${JSON.stringify(newZh)})`, {
+      label: '课次练习页出现后台刚改的句子',
+    });
+    return target.id;
+  });
+
+  await check('/practice 的题目来自接口数据（后台数据换了立刻生效）', async () => {
+    replacePracticeContent(dataDir, {
+      vocabRows: [{ id: 'live-vocab', vi: 'trực tiếp mới', zh: '实时词条', pos: 'n' }],
+    });
+    await spaNavigate(page, '/learn');
+    await spaNavigate(page, '/practice?mode=translate');
+    await page.waitFor(`document.body.innerText.includes('实时词条')`, { label: '练习页出现接口里的新词条' });
+    await page.typeInto('input', 'trực tiếp mới');
+    await page.clickText('提交');
+    await page.waitFor(`document.body.innerText.includes('✓ 答对了')`, { label: '用接口里的答案应判对' });
+    return '词条实时生效';
+  });
+
+  await check('题库为空时练习页给出空态而不是白屏', async () => {
+    replacePracticeContent(dataDir, {});
+    await spaNavigate(page, '/learn');
+    await spaNavigate(page, '/practice?mode=translate');
+    await page.waitFor(`document.body.innerText.includes('题库还是空的')`, { label: '空题库给出空态提示' });
+    const text = await page.text();
+    assert.ok(!text.includes('第 1 /'), '空题库不应渲染题目');
+    return '空态提示';
+  });
+
+  await check('内容接口不可用时练习页给出明确错误提示', async () => {
+    stopApi();
+    await spaNavigate(page, '/learn');
+    await spaNavigate(page, '/practice?mode=translate');
+    await page.waitFor(`document.body.innerText.includes('练习题加载失败')`, { label: '接口失败时显示错误提示' });
+    const text = await page.text();
+    assert.ok(text.includes('重试'), '错误提示应提供重试入口');
+    assert.ok(!text.includes('第 1 /'), '接口失败时不应渲染题目');
+    return '错误提示 + 重试';
+  });
+}
+
 const GROUP_RUNNERS = {
   practice: (ctx) => runPractice(ctx.page, ctx.siteBase, ctx.vocabByZh),
   vocabulary: runVocabulary,
   'lesson-practice': runLessonPractice,
   pronunciation: runPronunciation,
+  'live-content': runLiveContent,
 };
 
 async function main() {
@@ -523,7 +634,7 @@ async function main() {
     page = await Page.create(cdp);
     await page.setCookie('user_session', sessionToken, `${siteBase}/`);
 
-    const ctx = { page, siteBase, content, vocabByZh, apiPort, sessionToken };
+    const ctx = { page, siteBase, content, vocabByZh, apiPort, sessionToken, dataDir, stopApi: () => api.stop() };
     for (const group of groups) {
       await GROUP_RUNNERS[group](ctx);
     }

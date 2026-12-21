@@ -1,5 +1,4 @@
 import { useMemo, useState } from 'react';
-import { exercisesOfLesson, sentencesOfLesson } from '../content/sentences';
 import { checkFill, normalizeAnswer } from '@viet/shared/quiz';
 import { CHUNK_ROLE_COLOR, type Sentence, type SentenceExercise } from '../content/types';
 
@@ -186,18 +185,18 @@ function TranslateExercise({ ex, sentence, onResult }: { ex: TranslateEx; senten
 }
 
 export default function SentencePractice({
-  lessonId,
+  sentences,
   onAnswer,
 }: {
-  lessonId: string;
+  sentences: Sentence[];
   onAnswer: (exId: string, ok: boolean) => void;
 }) {
-  const exercises = useMemo(() => exercisesOfLesson(lessonId), [lessonId]);
+  const exercises = useMemo(() => sentences.flatMap((sentence) => sentence.exercises), [sentences]);
   const sentenceOfExercise = useMemo(() => {
     const map = new Map<string, Sentence>();
-    sentencesOfLesson(lessonId).forEach((s) => s.exercises.forEach((ex) => map.set(ex.id, s)));
+    sentences.forEach((s) => s.exercises.forEach((ex) => map.set(ex.id, s)));
     return map;
-  }, [lessonId]);
+  }, [sentences]);
 
   return (
     <>
