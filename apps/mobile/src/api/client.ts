@@ -38,10 +38,6 @@ export function getAccessToken(): string | null {
   return accessToken;
 }
 
-export function getRefreshToken(): string | null {
-  return refreshToken;
-}
-
 /** 由 SessionProvider 注册：refresh 彻底失败时自动退回登录页。 */
 export function setSessionExpiredHandler(handler: (() => void) | null): void {
   sessionExpiredHandler = handler;

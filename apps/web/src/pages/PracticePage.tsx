@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { VOCAB } from '../content/vocab';
-import { SENTENCES } from '../content/sentences';
-import { checkAnswer, stripTones } from '../lib/quiz';
+import { checkAnswer, stripTones } from '@viet/shared/quiz';
+import type { Sentence, VocabItem } from '../content/types';
+import { isEmptyContent } from '../lib/liveContent';
+import { useLiveContent } from '../lib/useLiveContent';
 import { speak } from '../lib/speech';
 
 type Mode = 'listen-word' | 'listen-sentence' | 'dictation' | 'untoned' | 'translate';
@@ -47,11 +48,11 @@ function sample<T>(items: T[], n: number): T[] {
   return shuffle(items).slice(0, n);
 }
 
-function buildChoiceQuestions(mode: Mode): Question[] {
+function buildChoiceQuestions(mode: Mode, vocab: VocabItem[], sentences: Sentence[]): Question[] {
   const isSentence = mode === 'listen-sentence';
   const pool = isSentence
-    ? SENTENCES.map((s) => ({ audio: s.vi, answer: s.zh }))
-    : VOCAB.map((v) => ({ audio: v.vi, answer: v.zh }));
+    ? sentences.map((s) => ({ audio: s.vi, answer: s.zh }))
+    : vocab.map((v) => ({ audio: v.vi, answer: v.zh }));
   return sample(pool, 10).map((item) => {
     const distractors = sample(pool.filter((x) => x.answer !== item.answer), 3).map((x) => x.answer);
     const options = shuffle([item.answer, ...distractors]);
@@ -65,11 +66,11 @@ function buildChoiceQuestions(mode: Mode): Question[] {
   });
 }
 
-function buildQuestions(mode: Mode): Question[] {
-  if (mode === 'listen-word' || mode === 'listen-sentence') return buildChoiceQuestions(mode);
+function buildQuestions(mode: Mode, vocab: VocabItem[], sentences: Sentence[]): Question[] {
+  if (mode === 'listen-word' || mode === 'listen-sentence') return buildChoiceQuestions(mode, vocab, sentences);
 
   if (mode === 'dictation') {
-    return sample(SENTENCES, 5).map((s) => ({
+    return sample(sentences, 5).map((s) => ({
       kind: 'input',
       audio: s.vi,
       prompt: '听写句子：把听到的越南语写下来',
@@ -80,7 +81,7 @@ function buildQuestions(mode: Mode): Question[] {
   }
 
   if (mode === 'untoned') {
-    return sample(VOCAB, 10).map((v) => ({
+    return sample(vocab, 10).map((v) => ({
       kind: 'input',
       prompt: '补全声调：把下面这串字母写回带声调的越南语',
       display: stripTones(v.vi),
@@ -90,7 +91,7 @@ function buildQuestions(mode: Mode): Question[] {
     }));
   }
 
-  return sample(VOCAB, 10).map((v) => ({
+  return sample(vocab, 10).map((v) => ({
     kind: 'input',
     prompt: '看中文，写出越南语',
     display: v.zh,
@@ -111,15 +112,33 @@ function PlayButton({ text, primary = false }: { text: string; primary?: boolean
   );
 }
 
-function Runner({ mode, onRestart }: { mode: Mode; onRestart: () => void }) {
-  const questions = useMemo(() => buildQuestions(mode), [mode]);
+function Runner({
+  mode,
+  vocab,
+  sentences,
+  onRestart,
+}: {
+  mode: Mode;
+  vocab: VocabItem[];
+  sentences: Sentence[];
+  onRestart: () => void;
+}) {
+  const questions = useMemo(() => buildQuestions(mode, vocab, sentences), [mode, vocab, sentences]);
   const [idx, setIdx] = useState(0);
   const [selected, setSelected] = useState<number | null>(null);
   const [value, setValue] = useState('');
   const [submitted, setSubmitted] = useState(false);
   const [score, setScore] = useState(0);
-  const [nearTone, setNearTone] = useState(false);
   const [showHint, setShowHint] = useState(false);
+
+  if (questions.length === 0) {
+    return (
+      <div className="card" style={{ textAlign: 'center', padding: 40, maxWidth: 560, margin: '0 auto' }}>
+        <div style={{ fontSize: 20, fontWeight: 800, marginBottom: 6 }}>这个题型暂时没有题目</div>
+        <p className="muted">去中后台补充对应内容后再来练习。</p>
+      </div>
+    );
+  }
 
   if (idx >= questions.length) {
     return (
@@ -144,15 +163,12 @@ function Runner({ mode, onRestart }: { mode: Mode; onRestart: () => void }) {
     if (q.kind === 'choice') {
       if (selected === null) return;
       if (selected === q.answer) setScore((s) => s + 1);
-      setNearTone(false);
       setSubmitted(true);
       return;
     }
     if (!value.trim()) return;
     const ok = checkAnswer(value, q.answer, q.check);
-    const near = q.check === 'toneless' && !ok && stripTones(value) === stripTones(q.answer);
     if (ok) setScore((s) => s + 1);
-    setNearTone(near);
     setSubmitted(true);
   };
 
@@ -161,7 +177,6 @@ function Runner({ mode, onRestart }: { mode: Mode; onRestart: () => void }) {
     setSelected(null);
     setValue('');
     setSubmitted(false);
-    setNearTone(false);
     setShowHint(false);
   };
 
@@ -239,11 +254,7 @@ function Runner({ mode, onRestart }: { mode: Mode; onRestart: () => void }) {
       {submitted && (
         <div className="anim-pop mt16">
           <strong style={{ color: choiceOk || inputOk ? 'var(--ok)' : 'var(--err)' }}>
-            {choiceOk || inputOk
-              ? '✓ 答对了'
-              : nearTone
-                ? '✗ 字母对了，声调还没写对'
-                : '✗ 再听一遍试试'}
+            {choiceOk || inputOk ? '✓ 答对了' : '✗ 再听一遍试试'}
           </strong>
           {!(choiceOk || inputOk) && (
             <p className="muted mt8" style={{ fontSize: 14 }}>
@@ -278,6 +289,7 @@ export default function PracticePage() {
   const initialMode = MODES.find((m) => m.key === paramMode)?.key ?? 'listen-word';
   const [mode, setMode] = useState<Mode>(initialMode);
   const [round, setRound] = useState(0);
+  const { status, content, error, reload } = useLiveContent();
 
   return (
     <div className="container" style={{ paddingTop: 36, paddingBottom: 60 }}>
@@ -312,7 +324,27 @@ export default function PracticePage() {
         ))}
       </div>
 
-      <Runner key={`${mode}-${round}`} mode={mode} onRestart={() => setRound((r) => r + 1)} />
+      {status === 'loading' && (
+        <div className="card" style={{ textAlign: 'center', padding: 40, maxWidth: 560, margin: '0 auto' }}>
+          <p className="muted">正在加载练习题…</p>
+        </div>
+      )}
+      {status === 'error' && (
+        <div className="card" style={{ textAlign: 'center', padding: 40, maxWidth: 560, margin: '0 auto' }}>
+          <div style={{ fontSize: 20, fontWeight: 800, marginBottom: 6 }}>练习题加载失败</div>
+          <p className="muted mb16">{error ?? '内容接口不可用'}</p>
+          <button type="button" className="btn btn-primary" onClick={reload}>重试</button>
+        </div>
+      )}
+      {status === 'ready' && content && isEmptyContent(content) && (
+        <div className="card" style={{ textAlign: 'center', padding: 40, maxWidth: 560, margin: '0 auto' }}>
+          <div style={{ fontSize: 20, fontWeight: 800, marginBottom: 6 }}>题库还是空的</div>
+          <p className="muted">后台还没有词条或句子，先去中后台添加内容再来练习。</p>
+        </div>
+      )}
+      {status === 'ready' && content && !isEmptyContent(content) && (
+        <Runner key={`${mode}-${round}`} mode={mode} vocab={content.vocab} sentences={content.sentences} onRestart={() => setRound((r) => r + 1)} />
+      )}
     </div>
   );
 }

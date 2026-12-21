@@ -1,6 +1,8 @@
 import express from 'express';
 import type { Request, Response } from 'express';
-import { db, now } from './db';
+import { now } from '@viet/shared/server/db';
+import { db } from './db';
+import { parseDictRow, parseTranslateCacheRow } from './rows';
 
 export const translateRouter = express.Router();
 
@@ -69,13 +71,13 @@ function getDictionary() {
   const vi2zh = new Map<string, string>();
   const zh2vi = new Map<string, string>();
 
-  const vocab = db.prepare('SELECT vi, zh FROM vocab WHERE deleted_at IS NULL').all() as Array<{ vi: string; zh: string }>;
+  const vocab = db.prepare('SELECT vi, zh FROM vocab WHERE deleted_at IS NULL').all().map(parseDictRow);
   for (const row of vocab) {
     vi2zh.set(normalize(row.vi), row.zh);
     zh2vi.set(normalize(row.zh), row.vi);
   }
 
-  const sentences = db.prepare('SELECT vi, zh FROM sentences WHERE deleted_at IS NULL').all() as Array<{ vi: string; zh: string }>;
+  const sentences = db.prepare('SELECT vi, zh FROM sentences WHERE deleted_at IS NULL').all().map(parseDictRow);
   for (const row of sentences) {
     vi2zh.set(normalize(row.vi), row.zh);
     zh2vi.set(normalize(row.zh), row.vi);
@@ -204,10 +206,12 @@ async function translateRemote(text: string, from: Lang, to: Lang): Promise<stri
 }
 
 function readCache(text: string, from: Lang, to: Lang): string | null {
-  const row = db.prepare(
-    'SELECT translated FROM translate_cache WHERE source_lang = ? AND target_lang = ? AND source_text = ? AND updated_at > ?',
-  ).get(from, to, text, now() - CACHE_TTL) as { translated: string } | undefined;
-  return row?.translated ?? null;
+  const raw = db
+    .prepare(
+      'SELECT translated FROM translate_cache WHERE source_lang = ? AND target_lang = ? AND source_text = ? AND updated_at > ?',
+    )
+    .get(from, to, text, now() - CACHE_TTL);
+  return raw === undefined ? null : parseTranslateCacheRow(raw).translated;
 }
 
 function writeCache(text: string, from: Lang, to: Lang, translated: string): void {

@@ -1,11 +1,12 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { LessonDetailDto, VocabDto } from '@viet/mobile-contracts';
 import { contentApi } from '@/api/endpoints';
 import { AudioButton } from '@/components/AudioButton';
+import { ConfirmDialog, useConfirmDialog } from '@/components/ConfirmDialog';
 import { PrimaryButton } from '@/components/PrimaryButton';
 import { ErrorView, LoadingView } from '@/components/StateViews';
 import { useLearning } from '@/features/learning';
@@ -40,6 +41,7 @@ export default function LessonPage() {
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [activeLine, setActiveLine] = useState<string | null>(null);
+  const dialog = useConfirmDialog();
 
   const load = useCallback(async () => {
     if (!lessonId) {
@@ -81,7 +83,11 @@ export default function LessonPage() {
       await completeLesson(detail.id);
       router.replace('/(tabs)/learn');
     } catch (finishError) {
-      Alert.alert('没能记下这一课', messageOf(finishError, '同步失败，请稍后再试。'));
+      dialog.open({
+        title: '没能记下这一课',
+        message: messageOf(finishError, '同步失败，请稍后再试。'),
+        buttons: [{ text: '知道了', tone: 'primary' }],
+      });
     } finally {
       setSaving(false);
     }
@@ -219,6 +225,7 @@ export default function LessonPage() {
           }}
         />
       </ScrollView>
+      <ConfirmDialog dialog={dialog.dialog} onClose={dialog.close} />
     </SafeAreaView>
   );
 }

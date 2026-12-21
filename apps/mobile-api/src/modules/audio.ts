@@ -1,8 +1,7 @@
 import express from 'express';
 import type { Request, Response } from 'express';
 import { db } from '../db.js';
-
-type Row = any;
+import { parseAudioBytesRow, parseAudioIndexRow } from '../rows.js';
 
 function fail(res: Response, status: number, code: string, message: string) {
   res.status(status).json({ error: { code, message } });
@@ -21,7 +20,8 @@ export function createAudioRouter(): express.Router {
         `SELECT id, text, voice FROM audio_assets
          WHERE enabled = 1 AND status = 'ready' AND length(data) > 0`,
       )
-      .all() as Row[];
+      .all()
+      .map(parseAudioIndexRow);
     const index: Record<string, Record<string, string>> = {};
     for (const row of rows) {
       if (!index[row.text]) index[row.text] = {};
@@ -33,10 +33,12 @@ export function createAudioRouter(): express.Router {
   router.get('/audio/:id', (req: Request, res: Response) => {
     const id = Number(req.params.id);
     if (!Number.isInteger(id) || id <= 0) return fail(res, 400, 'invalid_id', '音频 ID 无效');
-    const row = db
-      .prepare('SELECT data, mime FROM audio_assets WHERE id = ? AND enabled = 1 AND status = \'ready\'')
-      .get(id) as Row | undefined;
-    if (!row || !row.data || row.data.length === 0) return fail(res, 404, 'not_found', '音频不存在');
+    const raw = db
+      .prepare("SELECT data, mime FROM audio_assets WHERE id = ? AND enabled = 1 AND status = 'ready'")
+      .get(id);
+    if (!raw) return fail(res, 404, 'not_found', '音频不存在');
+    const row = parseAudioBytesRow(raw);
+    if (row.data.length === 0) return fail(res, 404, 'not_found', '音频不存在');
     res.setHeader('Content-Type', row.mime || 'audio/mpeg');
     res.setHeader('Cache-Control', 'private, max-age=86400');
     res.send(Buffer.from(row.data));

@@ -1,10 +1,18 @@
-import { db, now } from './db';
-import { collectReadableTextMeta, collectReadableTexts } from './contentDb';
+import { now } from '@viet/shared/server/db';
+import { db } from './db';
+import { collectReadableTextMeta, collectReadableTexts, type AudioTextType } from './contentDb';
+import {
+  parseAudioAssetRow,
+  parseAudioGroupRow,
+  parseAudioIndexRow,
+  parseAudioStatusRow,
+  type AudioAssetRow,
+  type AudioGroupRow,
+  type AudioStatusRow,
+} from './rows';
 import { synthesize, VOICES } from './tts';
 
 type AudioJob = { text: string; voice: string };
-type Row = Record<string, any>;
-
 const VOICE_KEYS = Object.keys(VOICES);
 const queue: AudioJob[] = [];
 const queued = new Set<string>();
@@ -71,9 +79,9 @@ function pump() {
   }
 }
 
-function ensureRow(text: string, voice: string): Row {
-  const row = db.prepare('SELECT status FROM audio_assets WHERE text = ? AND voice = ?').get(text, voice) as Row | undefined;
-  if (row) return row;
+function ensureRow(text: string, voice: string): AudioStatusRow {
+  const row = db.prepare('SELECT status FROM audio_assets WHERE text = ? AND voice = ?').get(text, voice);
+  if (row !== undefined) return parseAudioStatusRow(row);
   db.prepare(
     `INSERT INTO audio_assets (text, voice, data, mime, source, status, enabled, updated_at)
      VALUES (?, ?, ?, 'audio/mpeg', 'generated', 'pending', 1, ?)`,
@@ -131,7 +139,7 @@ export function getAudioIndex() {
   const rows = db.prepare(
     `SELECT id, text, voice FROM audio_assets
      WHERE enabled = 1 AND status = 'ready' AND length(data) > 0`,
-  ).all() as Row[];
+  ).all().map(parseAudioIndexRow);
   const index: Record<string, Record<string, string>> = {};
   for (const row of rows) {
     if (!index[row.text]) index[row.text] = {};
@@ -140,12 +148,12 @@ export function getAudioIndex() {
   return index;
 }
 
-export function getAudioRow(id: string | number) {
-  return db.prepare('SELECT * FROM audio_assets WHERE id = ?').get(id);
+export function getAudioRow(id: string | number): AudioAssetRow | null {
+  const raw = db.prepare('SELECT * FROM audio_assets WHERE id = ?').get(id);
+  return raw === undefined ? null : parseAudioAssetRow(raw);
 }
 
-function mapAudioAsset(row: Row) {
-  if (!row) return null;
+function mapAudioAsset(row: AudioGroupRow) {
   return {
     id: row.id,
     voice: row.voice,
@@ -184,23 +192,23 @@ export function listAudioGroups(
   const rows = db.prepare(
     `SELECT id, text, voice, mime, source, status, enabled, error, updated_at, length(data) AS bytes
      FROM audio_assets`,
-  ).all() as Row[];
+  ).all().map(parseAudioGroupRow);
 
-  const grouped = new Map<string, { assets: Row[]; last: number }>();
+  const grouped = new Map<string, { assets: AudioGroupRow[]; last: number }>();
   for (const row of rows) {
     const group = grouped.get(row.text) ?? { assets: [], last: 0 };
     group.assets.push(row);
-    group.last = Math.max(group.last, Number(row.updated_at) || 0);
+    group.last = Math.max(group.last, row.updated_at);
     grouped.set(row.text, group);
   }
 
   const filtered: Array<{
     text: string;
-    type: 'word' | 'sentence' | 'pronunciation';
+    type: AudioTextType;
     zh: string;
-    female: ReturnType<typeof mapAudioAsset>;
-    male: ReturnType<typeof mapAudioAsset>;
-    human: ReturnType<typeof mapAudioAsset>;
+    female: ReturnType<typeof mapAudioAsset> | null;
+    male: ReturnType<typeof mapAudioAsset> | null;
+    human: ReturnType<typeof mapAudioAsset> | null;
     last: number;
   }> = [];
 
@@ -213,10 +221,10 @@ export function listAudioGroups(
       if (!hitText && !hitMeaning) continue;
     }
 
-    const byVoice = Object.fromEntries(group.assets.map((row) => [row.voice, mapAudioAsset(row)]));
-    const female = byVoice.female ?? null;
-    const male = byVoice.male ?? null;
-    const human = byVoice.human ?? null;
+    const byVoice = new Map(group.assets.map((row) => [row.voice, mapAudioAsset(row)]));
+    const female = byVoice.get('female') ?? null;
+    const male = byVoice.get('male') ?? null;
+    const human = byVoice.get('human') ?? null;
     const system = [female, male].filter((asset) => asset !== null);
     const generating = system.some((asset) => asset.status === 'pending' || asset.status === 'generating');
     const failed = system.some((asset) => asset.status === 'failed');

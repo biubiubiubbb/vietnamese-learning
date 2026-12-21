@@ -1,6 +1,7 @@
 import cors from 'cors';
 import express from 'express';
 import type { NextFunction, Request, Response } from 'express';
+import { CORS_ORIGINS } from './config.js';
 import { requireAuth } from './middleware/bearer.js';
 import { createAudioRouter } from './modules/audio.js';
 import { createAuthRouter } from './modules/auth.js';
@@ -9,7 +10,7 @@ import { createProgressRouter } from './modules/progress.js';
 
 export function createApp(): express.Express {
   const app = express();
-  app.use(cors());
+  app.use(cors({ origin: CORS_ORIGINS }));
   app.use(express.json({ limit: '1mb' }));
 
   app.use('/api/v1/auth', createAuthRouter());

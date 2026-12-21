@@ -98,8 +98,8 @@ test('回收站恢复课程也必须校验所属单元，避免产生孤儿课�
 
 test('回收站恢复句子也必须校验所属课程', async () => {
   const sentence = {
-    id: 'zz-s1', lessonId: 'zz-l1', vi: 'Xin chào', zh: '你好', tag: 'greeting',
-    chunks: [{ vi: 'Xin chào', zh: '你好', role: 'greeting' }], exercises: [], dialogues: [], vocabIds: [],
+    id: 'zz-s1', lessonId: 'zz-l1', vi: 'Xin chào', zh: '你好', tag: 'statement',
+    chunks: [{ vi: 'Xin chào', zh: '你好', role: 'subject' }], exercises: [], dialogues: [], vocabIds: [],
   };
   assert.equal((await api('POST', '/api/admin/sentences', sentence)).status, 201);
   assert.equal((await api('DELETE', '/api/admin/sentences/zz-s1')).status, 200);

@@ -1,90 +1,140 @@
 import type { PronunciationData } from '@viet/shared/pronunciation';
-import type { Lesson, Sentence, Unit, VocabItem } from '@viet/shared/types';
-import { db, jsonParse } from './db';
+import type { Lesson, Sentence, SentenceChunk, SentenceExercise, Unit, VocabItem } from '@viet/shared/types';
+import { db } from './db';
+import {
+  CHUNK_ROLES,
+  LEVELS,
+  POS_VALUES,
+  SENTENCE_TAGS,
+  VOCAB_TAGS,
+  countOf,
+  oneOf,
+  parseAudioHealthRow,
+  parseConfigRow,
+  parseJson,
+  parseJsonArray,
+  parseLessonDialogues,
+  parseLessonExercises,
+  parseLessonGrammar,
+  parseLessonRow,
+  parsePronunciationRow,
+  parseRow,
+  parseSentenceRow,
+  parseStringArray,
+  parseUnitRow,
+  parseVocabRow,
+  type LessonRow,
+  type SentenceRow,
+  type VocabRow,
+} from './rows';
 
-type Row = any;
 type WithDeleted = { deletedAt: number | null };
 
-const PRONUNCIATION_KEYS = [
-  'alphabet',
-  'tones',
-  'consonantGroups',
-  'vowelGroups',
-  'minimalPairs',
-  'toneRules',
-];
+function parseChunks(value: unknown, context: string): SentenceChunk[] {
+  return parseJsonArray<unknown>(value, context).map((item, index) => {
+    const row = parseRow<{ vi: string; zh: string; role: string; vocabId: string | null }>(
+      item,
+      `${context}[${index}]`,
+      { vi: 'string', zh: 'string', role: 'string', vocabId: 'string?' },
+    );
+    const chunk: SentenceChunk = {
+      vi: row.vi,
+      zh: row.zh,
+      role: oneOf(row.role, CHUNK_ROLES, `${context}[${index}].role`),
+    };
+    if (row.vocabId) chunk.vocabId = row.vocabId;
+    return chunk;
+  });
+}
 
-export function mapUnit(row: Row): Omit<Unit, 'lessonIds'> & WithDeleted {
+export function mapUnit(value: unknown): Omit<Unit, 'lessonIds'> & WithDeleted {
+  const row = parseUnitRow(value);
   return {
     id: row.id,
-    level: row.level,
+    level: oneOf(row.level, LEVELS, `units(${row.id}).level`),
     order: row.sort_order,
     title: row.title,
     subtitle: row.subtitle,
-    deletedAt: row.deleted_at ?? null,
+    deletedAt: row.deleted_at,
   };
 }
 
-export function mapLesson(row: Row): Lesson & WithDeleted {
+export function mapLesson(value: unknown): Lesson & WithDeleted {
+  const row = parseLessonRow(value);
+  const context = `lessons(${row.id})`;
   return {
     id: row.id,
     unitId: row.unit_id,
     order: row.sort_order,
     title: row.title,
-    goals: jsonParse<string[]>(row.goals, []),
-    vocabIds: jsonParse<string[]>(row.vocab_ids, []),
-    grammar: jsonParse(row.grammar, []),
-    dialogues: jsonParse(row.dialogues, []),
-    exercises: jsonParse(row.exercises, []),
-    deletedAt: row.deleted_at ?? null,
+    goals: parseStringArray(row.goals, `${context}.goals`),
+    vocabIds: parseStringArray(row.vocab_ids, `${context}.vocab_ids`),
+    grammar: parseLessonGrammar(row),
+    dialogues: parseLessonDialogues(row),
+    exercises: parseLessonExercises(row),
+    deletedAt: row.deleted_at,
   };
 }
 
-export function mapVocab(row: Row): VocabItem & WithDeleted {
+export function mapVocab(value: unknown): VocabItem & WithDeleted {
+  const row = parseVocabRow(value);
+  const tags = parseStringArray(row.tags, `vocab(${row.id}).tags`).map((tag) =>
+    oneOf(tag, VOCAB_TAGS, `vocab(${row.id}).tags`),
+  );
   return {
     id: row.id,
     vi: row.vi,
     zh: row.zh,
-    pos: row.pos,
+    pos: oneOf(row.pos, POS_VALUES, `vocab(${row.id}).pos`),
     hanViet: row.han_viet ?? undefined,
     example: row.example_vi ? { vi: row.example_vi, zh: row.example_zh ?? '' } : undefined,
     note: row.note ?? undefined,
-    tags: jsonParse(row.tags, []),
-    deletedAt: row.deleted_at ?? null,
+    tags,
+    deletedAt: row.deleted_at,
   };
 }
 
-export function mapSentence(row: Row): Sentence & WithDeleted {
+export function mapSentence(value: unknown): Sentence & WithDeleted {
+  const row = parseSentenceRow(value);
   return {
     id: row.id,
     lessonId: row.lesson_id,
     order: row.sort_order,
     vi: row.vi,
     zh: row.zh,
-    tag: row.tag,
-    chunks: jsonParse(row.chunks, []),
+    tag: oneOf(row.tag, SENTENCE_TAGS, `sentences(${row.id}).tag`),
+    chunks: parseChunks(row.chunks, `sentences(${row.id}).chunks`),
     note: row.note ?? undefined,
-    exercises: jsonParse(row.exercises, []),
-    deletedAt: row.deleted_at ?? null,
+    exercises: parseJsonArray<SentenceExercise>(row.exercises, `sentences(${row.id}).exercises`),
+    deletedAt: row.deleted_at,
+  };
+}
+
+function parsePronunciationPayload(rows: ReturnType<typeof parsePronunciationRow>[]): PronunciationData {
+  const raw = new Map(rows.map((row) => [row.key, row.payload]));
+  const parse = <K extends keyof PronunciationData>(key: K): PronunciationData[K] =>
+    parseJsonArray<PronunciationData[K][number]>(raw.get(key), `pronunciation.${key}`) as PronunciationData[K];
+  return {
+    alphabet: parse('alphabet'),
+    tones: parse('tones'),
+    consonantGroups: parse('consonantGroups'),
+    vowelGroups: parse('vowelGroups'),
+    minimalPairs: parse('minimalPairs'),
+    toneRules: parse('toneRules'),
   };
 }
 
 export function getPronunciation(): PronunciationData {
-  const rows = db.prepare('SELECT key, payload FROM pronunciation').all() as Row[];
-  const map: Record<string, any> = Object.fromEntries(rows.map((row) => [row.key, jsonParse(row.payload, [])]));
-  return {
-    alphabet: map.alphabet ?? [],
-    tones: map.tones ?? [],
-    consonantGroups: map.consonantGroups ?? [],
-    vowelGroups: map.vowelGroups ?? [],
-    minimalPairs: map.minimalPairs ?? [],
-    toneRules: map.toneRules ?? [],
-  };
+  const rows = db.prepare('SELECT key, payload FROM pronunciation').all().map(parsePronunciationRow);
+  return parsePronunciationPayload(rows);
 }
 
 /** 前端学习页使用的完整内容。 */
 export function getContent() {
-  const unitRows = db.prepare('SELECT * FROM units WHERE deleted_at IS NULL ORDER BY level, sort_order').all();
+  const unitRows = db
+    .prepare('SELECT * FROM units WHERE deleted_at IS NULL ORDER BY level, sort_order')
+    .all()
+    .map(parseUnitRow);
   const lessonRows = db.prepare('SELECT * FROM lessons WHERE deleted_at IS NULL ORDER BY unit_id, sort_order').all();
   const vocab = db.prepare('SELECT * FROM vocab WHERE deleted_at IS NULL ORDER BY id').all();
   const sentenceRows = db.prepare('SELECT * FROM sentences WHERE deleted_at IS NULL ORDER BY lesson_id, sort_order').all();
@@ -102,10 +152,6 @@ export function getContent() {
   };
 }
 
-export function getPronunciationRow(key: string) {
-  return db.prepare('SELECT * FROM pronunciation WHERE key = ?').get(key);
-}
-
 export function savePronunciation(key: string, payload: unknown) {
   db.prepare(
     `INSERT INTO pronunciation (key, payload) VALUES (?, ?)
@@ -118,23 +164,52 @@ function addText(set: Set<string>, text: unknown) {
   if (value) set.add(value);
 }
 
+type LessonContentBlobs = Pick<LessonRow, 'grammar' | 'dialogues' | 'exercises'>;
+type SentenceRowForAudio = Pick<SentenceRow, 'vi'>;
+type VocabAudioRow = Pick<VocabRow, 'vi' | 'example_vi'>;
+type VocabMetaRow = Pick<VocabRow, 'vi' | 'zh' | 'example_vi' | 'example_zh'>;
+type SentenceMetaRow = { vi: string; zh: string };
+
+const LESSON_BLOB_SCHEMA: { [K in keyof LessonContentBlobs]: 'string' } = {
+  grammar: 'string',
+  dialogues: 'string',
+  exercises: 'string',
+};
+
+function readableLessonBlobs(): LessonContentBlobs[] {
+  return db
+    .prepare('SELECT grammar, dialogues, exercises FROM lessons WHERE deleted_at IS NULL')
+    .all()
+    .map((row) => parseRow<LessonContentBlobs>(row, 'lessons', LESSON_BLOB_SCHEMA));
+}
+
 /** 所有需要朗读的文本，用于自动生成双音色音频。 */
 export function collectReadableTexts(): string[] {
   const texts = new Set<string>();
-  for (const row of db.prepare('SELECT vi, example_vi FROM vocab WHERE deleted_at IS NULL').all()) {
+  const vocabRows = db
+    .prepare('SELECT vi, example_vi FROM vocab WHERE deleted_at IS NULL')
+    .all()
+    .map((row) => parseRow<VocabAudioRow>(row, 'vocab', { vi: 'string', example_vi: 'string?' }));
+  for (const row of vocabRows) {
     addText(texts, row.vi);
     addText(texts, row.example_vi);
   }
-  for (const row of db.prepare('SELECT grammar, dialogues, exercises FROM lessons WHERE deleted_at IS NULL').all()) {
-    for (const grammar of jsonParse<any[]>(row.grammar, [])) {
+  for (const row of readableLessonBlobs()) {
+    for (const grammar of parseJsonArray<{ examples?: { vi: string }[] }>(row.grammar, 'lessons.grammar')) {
       for (const example of grammar.examples ?? []) addText(texts, example.vi);
     }
-    for (const dialogue of jsonParse<any[]>(row.dialogues, [])) {
+    for (const dialogue of parseJsonArray<{ lines?: { vi: string }[] }>(row.dialogues, 'lessons.dialogues')) {
       for (const line of dialogue.lines ?? []) addText(texts, line.vi);
     }
-    for (const exercise of jsonParse<any[]>(row.exercises, [])) addText(texts, exercise.audioText);
+    for (const exercise of parseJsonArray<{ audioText?: string }>(row.exercises, 'lessons.exercises')) {
+      addText(texts, exercise.audioText);
+    }
   }
-  for (const row of db.prepare('SELECT vi FROM sentences WHERE deleted_at IS NULL').all()) {
+  const sentenceRows = db
+    .prepare('SELECT vi FROM sentences WHERE deleted_at IS NULL')
+    .all()
+    .map((row) => parseRow<SentenceRowForAudio>(row, 'sentences', { vi: 'string' }));
+  for (const row of sentenceRows) {
     addText(texts, row.vi);
   }
 
@@ -173,20 +248,37 @@ export function collectReadableTextMeta(): Map<string, AudioTextMeta> {
     if (!map.has(vi) || (!map.get(vi) && meaning)) map.set(vi, meaning);
   };
 
-  for (const row of db.prepare('SELECT vi, zh, example_vi, example_zh FROM vocab WHERE deleted_at IS NULL').all()) {
+  const vocabRows = db
+    .prepare('SELECT vi, zh, example_vi, example_zh FROM vocab WHERE deleted_at IS NULL')
+    .all()
+    .map((row) =>
+      parseRow<VocabMetaRow>(row, 'vocab', {
+        vi: 'string',
+        zh: 'string',
+        example_vi: 'string?',
+        example_zh: 'string?',
+      }),
+    );
+  for (const row of vocabRows) {
     put(wordZh, row.vi, row.zh);
     put(sentenceZh, row.example_vi, row.example_zh);
   }
-  for (const row of db.prepare('SELECT grammar, dialogues, exercises FROM lessons WHERE deleted_at IS NULL').all()) {
-    for (const grammar of jsonParse<any[]>(row.grammar, [])) {
+  for (const row of readableLessonBlobs()) {
+    for (const grammar of parseJsonArray<{ examples?: { vi: string; zh: string }[] }>(row.grammar, 'lessons.grammar')) {
       for (const example of grammar.examples ?? []) put(sentenceZh, example.vi, example.zh);
     }
-    for (const dialogue of jsonParse<any[]>(row.dialogues, [])) {
+    for (const dialogue of parseJsonArray<{ lines?: { vi: string; zh: string }[] }>(row.dialogues, 'lessons.dialogues')) {
       for (const line of dialogue.lines ?? []) put(sentenceZh, line.vi, line.zh);
     }
-    for (const exercise of jsonParse<any[]>(row.exercises, [])) put(sentenceZh, exercise.audioText, '');
+    for (const exercise of parseJsonArray<{ audioText?: string }>(row.exercises, 'lessons.exercises')) {
+      put(sentenceZh, exercise.audioText, '');
+    }
   }
-  for (const row of db.prepare('SELECT vi, zh FROM sentences WHERE deleted_at IS NULL').all()) {
+  const sentenceRows = db
+    .prepare('SELECT vi, zh FROM sentences WHERE deleted_at IS NULL')
+    .all()
+    .map((row) => parseRow<SentenceMetaRow>(row, 'sentences', { vi: 'string', zh: 'string' }));
+  for (const row of sentenceRows) {
     put(sentenceZh, row.vi, row.zh);
   }
 
@@ -225,23 +317,29 @@ export function collectReadableTextMeta(): Map<string, AudioTextMeta> {
 
 export function getCounts() {
   return {
-    units: db.prepare('SELECT COUNT(*) AS n FROM units WHERE deleted_at IS NULL').get().n,
-    lessons: db.prepare('SELECT COUNT(*) AS n FROM lessons WHERE deleted_at IS NULL').get().n,
-    vocab: db.prepare('SELECT COUNT(*) AS n FROM vocab WHERE deleted_at IS NULL').get().n,
-    sentences: db.prepare('SELECT COUNT(*) AS n FROM sentences WHERE deleted_at IS NULL').get().n,
-    audio: db.prepare('SELECT COUNT(*) AS n FROM audio_assets').get().n,
-    deleted: db.prepare(`
-      SELECT
-        (SELECT COUNT(*) FROM units WHERE deleted_at IS NOT NULL) +
-        (SELECT COUNT(*) FROM lessons WHERE deleted_at IS NOT NULL) +
-        (SELECT COUNT(*) FROM vocab WHERE deleted_at IS NOT NULL) +
-        (SELECT COUNT(*) FROM sentences WHERE deleted_at IS NOT NULL) AS n
-    `).get().n,
+    units: countOf(db.prepare('SELECT COUNT(*) AS n FROM units WHERE deleted_at IS NULL').get(), 'count units'),
+    lessons: countOf(db.prepare('SELECT COUNT(*) AS n FROM lessons WHERE deleted_at IS NULL').get(), 'count lessons'),
+    vocab: countOf(db.prepare('SELECT COUNT(*) AS n FROM vocab WHERE deleted_at IS NULL').get(), 'count vocab'),
+    sentences: countOf(db.prepare('SELECT COUNT(*) AS n FROM sentences WHERE deleted_at IS NULL').get(), 'count sentences'),
+    audio: countOf(db.prepare('SELECT COUNT(*) AS n FROM audio_assets').get(), 'count audio'),
+    deleted: countOf(
+      db.prepare(`
+        SELECT
+          (SELECT COUNT(*) FROM units WHERE deleted_at IS NOT NULL) +
+          (SELECT COUNT(*) FROM lessons WHERE deleted_at IS NOT NULL) +
+          (SELECT COUNT(*) FROM vocab WHERE deleted_at IS NOT NULL) +
+          (SELECT COUNT(*) FROM sentences WHERE deleted_at IS NOT NULL) AS n
+      `).get(),
+      'count deleted',
+    ),
   };
 }
 
 export function getAudioHealth() {
-  const rows = db.prepare('SELECT status, enabled, COUNT(*) AS n FROM audio_assets GROUP BY status, enabled').all();
+  const rows = db
+    .prepare('SELECT status, enabled, COUNT(*) AS n FROM audio_assets GROUP BY status, enabled')
+    .all()
+    .map(parseAudioHealthRow);
   const health: Record<string, number> = { ready: 0, pending: 0, generating: 0, failed: 0, disabled: 0 };
   for (const row of rows) {
     if (!row.enabled) {
@@ -254,9 +352,9 @@ export function getAudioHealth() {
 }
 
 export function getConfig() {
-  const rows = db.prepare('SELECT key, value FROM config').all() as Row[];
-  const out: Record<string, any> = {};
-  for (const row of rows) out[row.key] = jsonParse(row.value, null);
+  const rows = db.prepare('SELECT key, value FROM config').all().map(parseConfigRow);
+  const out: Record<string, unknown> = {};
+  for (const row of rows) out[row.key] = parseJson<unknown>(row.value, `config(${row.key})`);
   const sessionDays = Number(out.customerSessionDays);
   return {
     defaultVoice: out.defaultVoice === 'male' ? 'male' : 'female',
@@ -304,5 +402,3 @@ export function getTrash() {
   const sentences = db.prepare('SELECT * FROM sentences WHERE deleted_at IS NOT NULL ORDER BY deleted_at DESC').all().map(mapSentence);
   return { units, lessons, vocab, sentences };
 }
-
-export { PRONUNCIATION_KEYS };

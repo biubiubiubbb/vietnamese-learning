@@ -10,7 +10,21 @@
     "./vocab": "./src/vocab.ts",
     "./sentences": "./src/sentences.ts",
     "./pronunciation": "./src/pronunciation.ts",
-    "./styles/global.css": "./styles/global.css"
+    "./leitner": "./src/leitner.ts",
+    "./quiz": "./src/quiz.ts",
+    "./server/password": "./src/server/password.ts",
+    "./server/db": "./src/server/db.ts",
+    "./styles/global.css": "./styles/global.css",
+    "./server/db-schema": "./src/server/db-schema.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "tsx --test \"src/*.test.ts\" \"src/server/*.test.ts\""
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "tsx": "^4.20.6",
+    "typescript": "^5.8.0"
   },
   "sideEffects": [
     "*.css"

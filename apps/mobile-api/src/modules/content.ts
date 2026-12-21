@@ -1,92 +1,90 @@
 import express from 'express';
 import type { Request, Response } from 'express';
-import { db, jsonParse } from '../db.js';
-
-type Row = any;
-
-/*
- * 以下 DTO 形状与 packages/mobile-contracts/src/types.ts 对齐（字段命名 camelCase）。
- * NodeNext 无法解析该包 exports 指向的 .ts 源文件，这里按同款形状本地声明。
- */
-
-export interface VocabDto {
-  id: string;
-  vi: string;
-  zh: string;
-  pos: string;
-  hanViet?: string;
-  example?: { vi: string; zh: string };
-  note?: string;
-  tags: string[];
-}
-
-export interface SentenceDto {
-  id: string;
-  lessonId: string;
-  order: number;
-  vi: string;
-  zh: string;
-  tag: string;
-}
-
-export interface LessonSummaryDto {
-  id: string;
-  unitId: string;
-  order: number;
-  title: string;
-  goals: string[];
-  estimatedMinutes: number;
-}
-
-export interface UnitDto {
-  id: string;
-  level: string;
-  order: number;
-  title: string;
-  subtitle: string;
-  lessons: LessonSummaryDto[];
-}
-
-const PRONUNCIATION_KEYS = [
-  'alphabet',
-  'tones',
-  'consonantGroups',
-  'vowelGroups',
-  'minimalPairs',
-  'toneRules',
-];
-
-export interface PronunciationPayload {
-  alphabet: unknown[];
-  tones: unknown[];
-  consonantGroups: unknown[];
-  vowelGroups: unknown[];
-  minimalPairs: unknown[];
-  toneRules: unknown[];
-}
+import type {
+  ContentBundleDto,
+  Dialogue,
+  Exercise,
+  GrammarPoint,
+  LessonDetailDto,
+  LessonSummaryDto,
+  PronunciationPayload,
+  SentenceChunkDto,
+  SentenceDetailDto,
+  SentenceDto,
+  UnitDto,
+  VocabDto,
+} from '@viet/mobile-contracts/types';
+import { db } from '../db.js';
+import {
+  CHUNK_ROLES,
+  CONTENT_LEVELS,
+  PARTS_OF_SPEECH,
+  SENTENCE_TAGS,
+  oneOf,
+  parseJsonArray,
+  parseLessonRow,
+  parsePronunciationRow,
+  parseRow,
+  parseSentenceRow,
+  parseStringArray,
+  parseUnitRow,
+  parseVocabRow,
+  type LessonRow,
+} from '../rows.js';
 
 function fail(res: Response, status: number, code: string, message: string) {
   res.status(status).json({ error: { code, message } });
 }
 
-function getPronunciation(): PronunciationPayload {
-  const rows = db.prepare('SELECT key, payload FROM pronunciation').all() as Row[];
-  const map: Record<string, unknown[]> = Object.fromEntries(
-    rows.map((row) => [row.key, jsonParse(row.payload, [])]),
-  );
-  const out = {} as PronunciationPayload;
-  for (const key of PRONUNCIATION_KEYS) {
-    out[key as keyof PronunciationPayload] = map[key] ?? [];
-  }
-  return out;
+interface ChunkInput {
+  vi: string;
+  zh: string;
+  role: string;
+  vocabId: string | null;
 }
 
-function mapLessonSummary(row: Row): LessonSummaryDto {
-  const goals = jsonParse<string[]>(row.goals, []);
-  const vocabIds = jsonParse<string[]>(row.vocab_ids, []);
-  const grammar = jsonParse<any[]>(row.grammar, []);
-  const dialogues = jsonParse<any[]>(row.dialogues, []);
-  const exercises = jsonParse<any[]>(row.exercises, []);
+const CHUNK_SCHEMA = {
+  vi: 'string',
+  zh: 'string',
+  role: 'string',
+  vocabId: 'string?',
+} as const satisfies { [K in keyof ChunkInput]: 'string' | 'string?' };
+
+function parseChunks(value: unknown, context: string): SentenceChunkDto[] {
+  return parseJsonArray<unknown>(value, context).map((item, index) => {
+    const row = parseRow<ChunkInput>(item, `${context}[${index}]`, CHUNK_SCHEMA);
+    const chunk: SentenceChunkDto = {
+      vi: row.vi,
+      zh: row.zh,
+      role: oneOf(row.role, CHUNK_ROLES, `${context}[${index}].role`),
+    };
+    if (row.vocabId) chunk.vocabId = row.vocabId;
+    return chunk;
+  });
+}
+
+function getPronunciation(): PronunciationPayload {
+  const rows = db.prepare('SELECT key, payload FROM pronunciation').all().map(parsePronunciationRow);
+  const raw = new Map(rows.map((row) => [row.key, row.payload]));
+  const parse = <K extends keyof PronunciationPayload>(key: K): PronunciationPayload[K] =>
+    parseJsonArray<PronunciationPayload[K][number]>(raw.get(key), `pronunciation.${key}`) as PronunciationPayload[K];
+  return {
+    alphabet: parse('alphabet'),
+    tones: parse('tones'),
+    consonantGroups: parse('consonantGroups'),
+    vowelGroups: parse('vowelGroups'),
+    minimalPairs: parse('minimalPairs'),
+    toneRules: parse('toneRules'),
+  };
+}
+
+function mapLessonSummary(row: LessonRow): LessonSummaryDto {
+  const context = `lessons(${row.id})`;
+  const goals = parseStringArray(row.goals, `${context}.goals`);
+  const vocabIds = parseStringArray(row.vocab_ids, `${context}.vocab_ids`);
+  const grammar = parseJsonArray<GrammarPoint>(row.grammar, `${context}.grammar`);
+  const dialogues = parseJsonArray<Dialogue>(row.dialogues, `${context}.dialogues`);
+  const exercises = parseJsonArray<Exercise>(row.exercises, `${context}.exercises`);
   return {
     id: row.id,
     unitId: row.unit_id,
@@ -100,10 +98,11 @@ function mapLessonSummary(row: Row): LessonSummaryDto {
   };
 }
 
-function mapUnit(row: Row, lessonRows: Row[]): UnitDto {
+function mapUnit(value: unknown, lessonRows: LessonRow[]): UnitDto {
+  const row = parseUnitRow(value);
   return {
     id: row.id,
-    level: row.level,
+    level: oneOf(row.level, CONTENT_LEVELS, `units(${row.id}).level`),
     order: row.sort_order,
     title: row.title,
     subtitle: row.subtitle,
@@ -114,40 +113,38 @@ function mapUnit(row: Row, lessonRows: Row[]): UnitDto {
   };
 }
 
-function mapVocab(row: Row): VocabDto {
+function mapVocab(value: unknown): VocabDto {
+  const row = parseVocabRow(value);
   return {
     id: row.id,
     vi: row.vi,
     zh: row.zh,
-    pos: row.pos,
+    pos: oneOf(row.pos, PARTS_OF_SPEECH, `vocab(${row.id}).pos`),
     ...(row.han_viet ? { hanViet: row.han_viet } : {}),
     ...(row.example_vi ? { example: { vi: row.example_vi, zh: row.example_zh ?? '' } } : {}),
     ...(row.note ? { note: row.note } : {}),
-    tags: jsonParse<string[]>(row.tags, []),
+    tags: parseStringArray(row.tags, `vocab(${row.id}).tags`) as VocabDto['tags'],
   };
 }
 
-function mapSentence(row: Row): SentenceDto {
+function mapSentence(value: unknown): SentenceDto {
+  const row = parseSentenceRow(value);
   return {
     id: row.id,
     lessonId: row.lesson_id,
     order: row.sort_order,
     vi: row.vi,
     zh: row.zh,
-    tag: row.tag,
+    tag: oneOf(row.tag, SENTENCE_TAGS, `sentences(${row.id}).tag`),
   };
 }
 
-function mapSentenceDetail(row: Row) {
+function mapSentenceDetail(row: unknown): SentenceDetailDto {
+  const sentence = parseSentenceRow(row);
   return {
-    id: row.id,
-    lessonId: row.lesson_id,
-    order: row.sort_order,
-    vi: row.vi,
-    zh: row.zh,
-    tag: row.tag,
-    chunks: jsonParse<unknown[]>(row.chunks, []),
-    ...(row.note ? { note: row.note } : {}),
+    ...mapSentence(sentence),
+    chunks: parseChunks(sentence.chunks, `sentences(${sentence.id}).chunks`),
+    ...(sentence.note ? { note: sentence.note } : {}),
   };
 }
 
@@ -157,62 +154,69 @@ export function createContentRouter(): express.Router {
   router.get('/content', (_req: Request, res: Response) => {
     const units = db
       .prepare('SELECT * FROM units WHERE deleted_at IS NULL ORDER BY level, sort_order')
-      .all() as Row[];
+      .all();
     const lessons = db
       .prepare('SELECT * FROM lessons WHERE deleted_at IS NULL ORDER BY unit_id, sort_order')
-      .all() as Row[];
+      .all()
+      .map(parseLessonRow);
     const vocab = db
       .prepare('SELECT * FROM vocab WHERE deleted_at IS NULL ORDER BY id')
-      .all() as Row[];
+      .all();
     const sentences = db
       .prepare('SELECT * FROM sentences WHERE deleted_at IS NULL ORDER BY lesson_id, sort_order')
-      .all() as Row[];
-    res.json({
+      .all();
+    const payload: ContentBundleDto = {
       units: units.map((row) => mapUnit(row, lessons)),
       vocab: vocab.map(mapVocab),
       sentences: sentences.map(mapSentence),
       pronunciation: getPronunciation(),
-    });
+    };
+    res.json(payload);
   });
 
   router.get('/content/units/:unitId', (req: Request, res: Response) => {
     const row = db
       .prepare('SELECT * FROM units WHERE id = ? AND deleted_at IS NULL')
-      .get(req.params.unitId) as Row | undefined;
+      .get(req.params.unitId);
     if (!row) return fail(res, 404, 'not_found', '单元不存在');
     const lessons = db
       .prepare('SELECT * FROM lessons WHERE unit_id = ? AND deleted_at IS NULL ORDER BY sort_order')
-      .all(req.params.unitId) as Row[];
-    res.json(mapUnit(row, lessons));
+      .all(req.params.unitId)
+      .map(parseLessonRow);
+    const unit: UnitDto = mapUnit(row, lessons);
+    res.json(unit);
   });
 
   router.get('/content/lessons/:id', (req: Request, res: Response) => {
     const row = db
       .prepare('SELECT * FROM lessons WHERE id = ? AND deleted_at IS NULL')
-      .get(req.params.id) as Row | undefined;
+      .get(req.params.id);
     if (!row) return fail(res, 404, 'not_found', '课程不存在');
+    const lesson = parseLessonRow(row);
+    const context = `lessons(${lesson.id})`;
     const sentences = db
       .prepare('SELECT * FROM sentences WHERE lesson_id = ? AND deleted_at IS NULL ORDER BY sort_order')
-      .all(req.params.id) as Row[];
-    res.json({
-      id: row.id,
-      unitId: row.unit_id,
-      order: row.sort_order,
-      title: row.title,
-      goals: jsonParse<string[]>(row.goals, []),
-      vocabIds: jsonParse<string[]>(row.vocab_ids, []),
-      grammar: jsonParse<unknown[]>(row.grammar, []),
-      dialogues: jsonParse<unknown[]>(row.dialogues, []),
-      exercises: jsonParse<unknown[]>(row.exercises, []),
+      .all(req.params.id);
+    const detail: LessonDetailDto = {
+      id: lesson.id,
+      unitId: lesson.unit_id,
+      order: lesson.sort_order,
+      title: lesson.title,
+      goals: parseStringArray(lesson.goals, `${context}.goals`),
+      vocabIds: parseStringArray(lesson.vocab_ids, `${context}.vocab_ids`),
+      grammar: parseJsonArray<GrammarPoint>(lesson.grammar, `${context}.grammar`),
+      dialogues: parseJsonArray<Dialogue>(lesson.dialogues, `${context}.dialogues`),
+      exercises: parseJsonArray<Exercise>(lesson.exercises, `${context}.exercises`),
       sentences: sentences.map(mapSentenceDetail),
-    });
+    };
+    res.json(detail);
   });
 
   router.get('/vocabulary', (req: Request, res: Response) => {
     const q = typeof req.query.q === 'string' ? req.query.q.trim() : '';
     const tags = (typeof req.query.tags === 'string' ? req.query.tags : '')
       .split(',')
-      .map((tag: string) => tag.trim())
+      .map((tag) => tag.trim())
       .filter(Boolean);
     let sql = 'SELECT * FROM vocab WHERE deleted_at IS NULL';
     const params: unknown[] = [];
@@ -222,14 +226,15 @@ export function createContentRouter(): express.Router {
       params.push(like, like, like);
     }
     sql += ' ORDER BY id';
-    let rows = db.prepare(sql).all(...params) as Row[];
+    let rows = db.prepare(sql).all(...params).map(parseVocabRow);
     if (tags.length > 0) {
       rows = rows.filter((row) => {
-        const rowTags = jsonParse<string[]>(row.tags, []);
+        const rowTags = parseStringArray(row.tags, `vocab(${row.id}).tags`);
         return tags.every((tag) => rowTags.includes(tag));
       });
     }
-    res.json(rows.map(mapVocab));
+    const list: VocabDto[] = rows.map(mapVocab);
+    res.json(list);
   });
 
   return router;

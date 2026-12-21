@@ -1,7 +1,7 @@
-import { DatabaseSync } from 'node:sqlite';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createDbClient } from '@viet/shared/server/db';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 // 容器部署（如 Railway）时通过 DATA_DIR 指向挂载的持久卷
@@ -10,21 +10,9 @@ fs.mkdirSync(DATA_DIR, { recursive: true });
 
 export const ROOT_DIR = ROOT;
 export const DATA_DIR_PATH = DATA_DIR;
-type DbResult = { changes: number };
-type DbStatement = {
-  run(...params: any[]): DbResult;
-  get(...params: any[]): any;
-  all(...params: any[]): any[];
-};
-type DbClient = {
-  prepare(sql: string): DbStatement;
-  exec(sql: string): void;
-};
 
-const rawDb = new DatabaseSync(path.join(DATA_DIR, 'app.db'));
-
-/** node:sqlite 的入参/返回值类型过于严格，这里统一按动态类型封装。 */
-export const db = rawDb as unknown as DbClient;
+/** 查询结果默认返回 unknown，读取后必须经 rows.ts 解析为目标行类型。 */
+export const db = createDbClient(path.join(DATA_DIR, 'app.db'));
 
 db.exec(`
   PRAGMA journal_mode = WAL;
@@ -129,6 +117,7 @@ db.exec(`
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     username TEXT NOT NULL,
     password_hash TEXT NOT NULL,
+    display_name TEXT NOT NULL DEFAULT '',
     status TEXT NOT NULL DEFAULT 'normal',
     created_at INTEGER NOT NULL,
     last_login_at INTEGER,
@@ -174,21 +163,20 @@ db.exec(`
   CREATE INDEX IF NOT EXISTS idx_lessons_unit ON lessons (unit_id, sort_order);
   CREATE INDEX IF NOT EXISTS idx_sentences_lesson ON sentences (lesson_id, sort_order);
   CREATE INDEX IF NOT EXISTS idx_audio_status ON audio_assets (status, enabled);
+  CREATE TABLE IF NOT EXISTS user_refresh_tokens (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    token_hash TEXT NOT NULL,
+    device TEXT,
+    created_at INTEGER NOT NULL,
+    expires_at INTEGER NOT NULL,
+    revoked_at INTEGER,
+    replaced_by INTEGER
+  );
   CREATE INDEX IF NOT EXISTS idx_user_sessions_user ON user_sessions (user_id);
+  CREATE INDEX IF NOT EXISTS idx_user_refresh_tokens_user ON user_refresh_tokens (user_id);
+  CREATE INDEX IF NOT EXISTS idx_user_refresh_tokens_hash ON user_refresh_tokens (token_hash);
   CREATE INDEX IF NOT EXISTS idx_user_completions_user ON user_lesson_completions (user_id);
   CREATE INDEX IF NOT EXISTS idx_user_scores_user ON user_scores (user_id);
   CREATE INDEX IF NOT EXISTS idx_user_cards_user ON user_cards (user_id, kind, due);
 `);
-
-export function jsonParse<T>(value: unknown, fallback: T): T {
-  if (value === null || value === undefined || value === '') return fallback;
-  try {
-    return JSON.parse(String(value)) as T;
-  } catch {
-    return fallback;
-  }
-}
-
-export function now(): number {
-  return Date.now();
-}

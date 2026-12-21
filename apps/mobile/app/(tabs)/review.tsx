@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
-import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { ReviewGrade, ReviewKind } from '@viet/mobile-contracts';
 import { orderReviewItems } from '@viet/mobile-contracts/leitner';
 import { AudioButton } from '@/components/AudioButton';
+import { ConfirmDialog, useConfirmDialog } from '@/components/ConfirmDialog';
 import { PaperScreen } from '@/components/PaperScreen';
 import { PrimaryButton } from '@/components/PrimaryButton';
 import { ErrorView, LoadingView } from '@/components/StateViews';
@@ -28,6 +29,7 @@ export default function ReviewPage() {
   const [index, setIndex] = useState(0);
   const [flipped, setFlipped] = useState(false);
   const [grading, setGrading] = useState(false);
+  const dialog = useConfirmDialog();
 
   const items = mode === 'vocab' ? bundle?.vocab ?? [] : bundle?.sentences ?? [];
   const itemIds = items.map((item) => item.id);
@@ -80,7 +82,11 @@ export default function ReviewPage() {
       setFlipped(false);
       setIndex((current) => current + 1);
     } catch (gradeError) {
-      Alert.alert('评分没同步', messageOf(gradeError, '网络不稳定，请再试一次。'));
+      dialog.open({
+        title: '评分没同步',
+        message: messageOf(gradeError, '网络不稳定，请再试一次。'),
+        buttons: [{ text: '知道了', tone: 'primary' }],
+      });
     } finally {
       setGrading(false);
     }
@@ -122,6 +128,7 @@ export default function ReviewPage() {
             <PrimaryButton label="再复习一轮" tone="teal" style={{ marginTop: 22 }} onPress={restart} />
           )}
         </View>
+        <ConfirmDialog dialog={dialog.dialog} onClose={dialog.close} />
       </PaperScreen>
     );
   }
@@ -167,6 +174,7 @@ export default function ReviewPage() {
         <PrimaryButton label="记住了" style={styles.remember} disabled={grading} onPress={() => void grade('good')} />
       </View>
       <Text style={styles.boxHint}>间隔复习：1 天、2 天、4 天、7 天、15 天</Text>
+      <ConfirmDialog dialog={dialog.dialog} onClose={dialog.close} />
     </PaperScreen>
   );
 }

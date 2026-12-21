@@ -1,21 +1,12 @@
 import crypto from 'node:crypto';
 import type { NextFunction, Request, Response } from 'express';
-import { db, now } from './db';
+import { hashPassword, verifyPassword } from '@viet/shared/server/password';
+import { now } from '@viet/shared/server/db';
+import { db } from './db';
+import { countOf, parseAdminSessionRow, parseAdminUserRow } from './rows';
 
 const SESSION_COOKIE = 'admin_session';
 const SESSION_DAYS = 7;
-
-export function hashPassword(password: string, salt = crypto.randomBytes(16).toString('hex')) {
-  const hash = crypto.scryptSync(password, salt, 64).toString('hex');
-  return `${salt}:${hash}`;
-}
-
-export function verifyPassword(password: string, stored: string) {
-  const [salt, hash] = String(stored).split(':');
-  if (!salt || !hash) return false;
-  const candidate = crypto.scryptSync(password, salt, 64).toString('hex');
-  return crypto.timingSafeEqual(Buffer.from(hash, 'hex'), Buffer.from(candidate, 'hex'));
-}
 
 export function cookieAttrs(maxAge: number) {
   const sameSite = process.env.COOKIE_SAMESITE ?? 'Lax';
@@ -24,13 +15,18 @@ export function cookieAttrs(maxAge: number) {
 }
 
 export function ensureAdminUser() {
-  const count = (db.prepare('SELECT COUNT(*) AS n FROM admin_users').get() as { n: number }).n;
+  const count = countOf(db.prepare('SELECT COUNT(*) AS n FROM admin_users').get(), 'count admin_users');
   if (count > 0) return;
   const username = process.env.ADMIN_USERNAME ?? 'admin';
+  const passwordFromEnv = Boolean(process.env.ADMIN_PASSWORD);
   const password = process.env.ADMIN_PASSWORD ?? 'admin123';
   db.prepare('INSERT INTO admin_users (username, password_hash, created_at) VALUES (?, ?, ?)')
     .run(username, hashPassword(password), now());
-  console.log(`[admin] 已创建后台账号 ${username} / ${password}（可通过 ADMIN_USERNAME / ADMIN_PASSWORD 修改）`);
+  if (!passwordFromEnv && process.env.NODE_ENV === 'production') {
+    console.warn('[admin] NODE_ENV=production 且未设置 ADMIN_PASSWORD，已使用内置默认密码，请在部署环境显式设置');
+  }
+  const source = passwordFromEnv ? '环境变量 ADMIN_PASSWORD' : '内置默认密码（未设置 ADMIN_PASSWORD）';
+  console.log(`[admin] 管理员账号 ${username} 已就绪，密码来自${source}`);
 }
 
 export function parseCookies(header = '') {
@@ -60,10 +56,9 @@ export function createSession(res: Response) {
 export function getSession(req: Request) {
   const token = parseCookies(req.headers.cookie)[SESSION_COOKIE];
   if (!token) return null;
-  const row = db.prepare('SELECT token, expires_at FROM admin_sessions WHERE token = ?').get(token) as
-    | { token: string; expires_at: number }
-    | undefined;
-  if (!row) return null;
+  const raw = db.prepare('SELECT token, expires_at FROM admin_sessions WHERE token = ?').get(token);
+  if (raw === undefined) return null;
+  const row = parseAdminSessionRow(raw);
   if (row.expires_at <= now()) {
     db.prepare('DELETE FROM admin_sessions WHERE token = ?').run(token);
     return null;
@@ -83,9 +78,8 @@ export function login(req: Request, res: Response) {
     res.status(400).json({ error: '请输入账号和密码' });
     return;
   }
-  const user = db.prepare('SELECT * FROM admin_users WHERE username = ?').get(String(username)) as
-    | { username: string; password_hash: string }
-    | undefined;
+  const raw = db.prepare('SELECT username, password_hash FROM admin_users WHERE username = ?').get(String(username));
+  const user = raw === undefined ? undefined : parseAdminUserRow(raw);
   if (!user || !verifyPassword(String(password), user.password_hash)) {
     res.status(401).json({ error: '账号或密码不正确' });
     return;

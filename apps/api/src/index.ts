@@ -4,7 +4,22 @@ import cors from 'cors';
 import express from 'express';
 import type { NextFunction, Request, Response } from 'express';
 import multer from 'multer';
-import { db, jsonParse, now, DATA_DIR_PATH } from './db';
+import { now } from '@viet/shared/server/db';
+import { db, DATA_DIR_PATH } from './db';
+import {
+  CHUNK_ROLES,
+  LEVELS,
+  POS_VALUES,
+  SENTENCE_TAGS,
+  VOCAB_TAGS,
+  countOf,
+  parseJsonArray,
+  parseLessonRefRow,
+  parseSentenceLessonRow,
+  parseStringArray,
+  parseVocabRefLessonRow,
+  parseVocabRefSentenceRow,
+} from './rows';
 import { ensureAdminUser, login, me, destroySession, requireAdmin } from './auth';
 import { accountRouter, adminCustomersRouter } from './accounts';
 import { translateRouter } from './translate';
@@ -85,7 +100,7 @@ function fail(res: Response, status: number, message: string) {
   res.status(status).json({ error: message });
 }
 
-function requireBody(body: Record<string, any>, fields: string[]) {
+function requireBody(body: Record<string, unknown>, fields: string[]) {
   for (const field of fields) {
     if (body[field] === undefined || body[field] === null || String(body[field]).trim() === '') {
       return `${field} 不能为空`;
@@ -102,6 +117,66 @@ function uniqueError(error: unknown) {
   const message = error instanceof Error ? error.message : String(error ?? '');
   if (message.includes('UNIQUE')) return 'ID 已存在，请换一个';
   return null;
+}
+
+function enumFieldError(value: unknown, allowed: readonly string[], field: string) {
+  return typeof value === 'string' && allowed.includes(value) ? null : `${field} 取值不合法：${String(value)}`;
+}
+
+function stringArrayFieldError(value: unknown, field: string) {
+  if (value === undefined) return null;
+  if (!Array.isArray(value) || !value.every((item) => typeof item === 'string')) {
+    return `${field} 必须是字符串数组`;
+  }
+  return null;
+}
+
+function arrayFieldError(value: unknown, field: string) {
+  return value === undefined || Array.isArray(value) ? null : `${field} 必须是数组`;
+}
+
+function chunksFieldError(value: unknown) {
+  if (value === undefined) return null;
+  if (!Array.isArray(value)) return 'chunks 必须是数组';
+  for (let index = 0; index < value.length; index += 1) {
+    const item = value[index];
+    if (typeof item !== 'object' || item === null || Array.isArray(item)) return `chunks[${index}] 必须是对象`;
+    const chunk = item as Record<string, unknown>;
+    if (typeof chunk.vi !== 'string' || typeof chunk.zh !== 'string') return `chunks[${index}] 缺少 vi 或 zh`;
+    if (typeof chunk.role !== 'string' || !(CHUNK_ROLES as readonly string[]).includes(chunk.role)) {
+      return `chunks[${index}].role 取值不合法`;
+    }
+    if (chunk.vocabId !== undefined && chunk.vocabId !== null && typeof chunk.vocabId !== 'string') {
+      return `chunks[${index}].vocabId 必须是字符串`;
+    }
+  }
+  return null;
+}
+
+function lessonBodyError(body: Record<string, unknown>) {
+  return (
+    stringArrayFieldError(body.goals, 'goals') ??
+    stringArrayFieldError(body.vocabIds, 'vocabIds') ??
+    arrayFieldError(body.grammar, 'grammar') ??
+    arrayFieldError(body.dialogues, 'dialogues') ??
+    arrayFieldError(body.exercises, 'exercises')
+  );
+}
+
+function vocabBodyError(body: Record<string, unknown>) {
+  const posError = enumFieldError(body.pos, POS_VALUES, 'pos');
+  if (posError) return posError;
+  const tagsError = stringArrayFieldError(body.tags, 'tags');
+  if (tagsError) return tagsError;
+  const tags = Array.isArray(body.tags) ? (body.tags as string[]) : [];
+  const badTag = tags.find((tag) => !(VOCAB_TAGS as readonly string[]).includes(tag));
+  return badTag === undefined ? null : `tags 含非法取值：${badTag}`;
+}
+
+function sentenceBodyError(body: Record<string, unknown>) {
+  const tagError = enumFieldError(body.tag, SENTENCE_TAGS, 'tag');
+  if (tagError) return tagError;
+  return chunksFieldError(body.chunks) ?? arrayFieldError(body.exercises, 'exercises');
 }
 
 /* ---------- 登录 ---------- */
@@ -182,6 +257,8 @@ app.get('/api/admin/units', (req: Request, res: Response) => {
 app.post('/api/admin/units', (req: Request, res: Response) => {
   const error = requireBody(req.body, ['id', 'level', 'title']);
   if (error) return fail(res, 400, error);
+  const levelError = enumFieldError(req.body.level, LEVELS, 'level');
+  if (levelError) return fail(res, 400, levelError);
   const invalid = idError(req.body.id);
   if (invalid) return fail(res, 400, invalid);
   try {
@@ -197,6 +274,8 @@ app.post('/api/admin/units', (req: Request, res: Response) => {
 app.put('/api/admin/units/:id', (req: Request, res: Response) => {
   const error = requireBody(req.body, ['level', 'title']);
   if (error) return fail(res, 400, error);
+  const levelError = enumFieldError(req.body.level, LEVELS, 'level');
+  if (levelError) return fail(res, 400, levelError);
   const result = db.prepare(
     'UPDATE units SET level = ?, sort_order = ?, title = ?, subtitle = ? WHERE id = ?',
   ).run(req.body.level, Number(req.body.order ?? 0), req.body.title, req.body.subtitle ?? '', req.params.id);
@@ -205,7 +284,7 @@ app.put('/api/admin/units/:id', (req: Request, res: Response) => {
 });
 
 app.delete('/api/admin/units/:id', (req: Request, res: Response) => {
-  const lessons = db.prepare('SELECT COUNT(*) AS n FROM lessons WHERE unit_id = ? AND deleted_at IS NULL').get(req.params.id).n;
+  const lessons = countOf(db.prepare('SELECT COUNT(*) AS n FROM lessons WHERE unit_id = ? AND deleted_at IS NULL').get(req.params.id), 'count lessons');
   if (lessons > 0) return fail(res, 409, `该单元下还有 ${lessons} 节课，请先移动或删除课程`);
   const result = db.prepare('UPDATE units SET deleted_at = ? WHERE id = ? AND deleted_at IS NULL').run(now(), req.params.id);
   if (!result.changes) return fail(res, 404, '单元不存在');
@@ -252,7 +331,7 @@ app.get('/api/admin/lessons', (req: Request, res: Response) => {
 });
 
 app.post('/api/admin/lessons', (req: Request, res: Response) => {
-  const error = requireBody(req.body, ['id', 'unitId', 'title']);
+  const error = requireBody(req.body, ['id', 'unitId', 'title']) ?? lessonBodyError(req.body);
   if (error) return fail(res, 400, error);
   const invalid = idError(req.body.id);
   if (invalid) return fail(res, 400, invalid);
@@ -283,7 +362,7 @@ app.post('/api/admin/lessons', (req: Request, res: Response) => {
 });
 
 app.put('/api/admin/lessons/:id', (req: Request, res: Response) => {
-  const error = requireBody(req.body, ['unitId', 'title']);
+  const error = requireBody(req.body, ['unitId', 'title']) ?? lessonBodyError(req.body);
   if (error) return fail(res, 400, error);
   if (!db.prepare('SELECT id FROM units WHERE id = ? AND deleted_at IS NULL').get(req.body.unitId)) {
     return fail(res, 400, '所属单元不存在');
@@ -308,7 +387,7 @@ app.put('/api/admin/lessons/:id', (req: Request, res: Response) => {
 });
 
 app.delete('/api/admin/lessons/:id', (req: Request, res: Response) => {
-  const sentences = db.prepare('SELECT COUNT(*) AS n FROM sentences WHERE lesson_id = ? AND deleted_at IS NULL').get(req.params.id).n;
+  const sentences = countOf(db.prepare('SELECT COUNT(*) AS n FROM sentences WHERE lesson_id = ? AND deleted_at IS NULL').get(req.params.id), 'count sentences');
   if (sentences > 0) return fail(res, 409, `该课程下还有 ${sentences} 个句子，请先移动或删除句子`);
   const result = db.prepare('UPDATE lessons SET deleted_at = ? WHERE id = ? AND deleted_at IS NULL').run(now(), req.params.id);
   if (!result.changes) return fail(res, 404, '课程不存在');
@@ -320,11 +399,12 @@ app.delete('/api/admin/lessons/:id', (req: Request, res: Response) => {
  * 专属恢复接口与回收站批量恢复都必须走同一套校验，否则会产生无归属单元的孤儿课程。
  */
 function lessonRestoreIssue(id: string): { status: number; message: string } | null {
-  const lesson = db.prepare('SELECT unit_id, vocab_ids FROM lessons WHERE id = ?').get(id);
-  if (!lesson) return { status: 404, message: '课程不存在' };
+  const rawLesson = db.prepare('SELECT unit_id, vocab_ids FROM lessons WHERE id = ?').get(id);
+  if (rawLesson === undefined) return { status: 404, message: '课程不存在' };
+  const lesson = parseLessonRefRow(rawLesson);
   const unit = db.prepare('SELECT id FROM units WHERE id = ? AND deleted_at IS NULL').get(lesson.unit_id);
   if (!unit) return { status: 409, message: '所属单元已删除，请先恢复单元' };
-  const missingVocab = jsonParse<string[]>(lesson.vocab_ids, [])
+  const missingVocab = parseStringArray(lesson.vocab_ids, `lessons(${id}).vocab_ids`)
     .filter((vocabId) => !db.prepare('SELECT id FROM vocab WHERE id = ? AND deleted_at IS NULL').get(vocabId));
   if (missingVocab.length > 0) {
     return { status: 409, message: `引用的词条已删除：${missingVocab.join('、')}，请先恢复词条` };
@@ -373,7 +453,7 @@ app.get('/api/admin/vocab', (req: Request, res: Response) => {
 });
 
 app.post('/api/admin/vocab', (req: Request, res: Response) => {
-  const error = requireBody(req.body, ['id', 'vi', 'zh', 'pos']);
+  const error = requireBody(req.body, ['id', 'vi', 'zh', 'pos']) ?? vocabBodyError(req.body);
   if (error) return fail(res, 400, error);
   const invalid = idError(req.body.id);
   if (invalid) return fail(res, 400, invalid);
@@ -401,7 +481,7 @@ app.post('/api/admin/vocab', (req: Request, res: Response) => {
 });
 
 app.put('/api/admin/vocab/:id', (req: Request, res: Response) => {
-  const error = requireBody(req.body, ['vi', 'zh', 'pos']);
+  const error = requireBody(req.body, ['vi', 'zh', 'pos']) ?? vocabBodyError(req.body);
   if (error) return fail(res, 400, error);
   const result = db.prepare(
     `UPDATE vocab SET vi = ?, zh = ?, pos = ?, han_viet = ?, example_vi = ?, example_zh = ?, note = ?, tags = ?
@@ -423,12 +503,22 @@ app.put('/api/admin/vocab/:id', (req: Request, res: Response) => {
 });
 
 function vocabReferences(id: string) {
-  const lessons = db.prepare('SELECT id, title, deleted_at FROM lessons').all()
-    .filter((row: any) => jsonParse<string[]>(row.vocab_ids, []).includes(id))
-    .map((row: any) => ({ type: 'lesson', id: row.id, title: row.title, deleted: Boolean(row.deleted_at) }));
-  const sentences = db.prepare('SELECT id, vi, chunks, deleted_at FROM sentences').all()
-    .filter((row: any) => jsonParse<any[]>(row.chunks, []).some((chunk: any) => chunk.vocabId === id))
-    .map((row: any) => ({ type: 'sentence', id: row.id, title: row.vi, deleted: Boolean(row.deleted_at) }));
+  const lessons = db
+    .prepare('SELECT id, title, vocab_ids, deleted_at FROM lessons')
+    .all()
+    .map(parseVocabRefLessonRow)
+    .filter((row) => parseStringArray(row.vocab_ids, `lessons(${row.id}).vocab_ids`).includes(id))
+    .map((row) => ({ type: 'lesson' as const, id: row.id, title: row.title, deleted: Boolean(row.deleted_at) }));
+  const sentences = db
+    .prepare('SELECT id, vi, chunks, deleted_at FROM sentences')
+    .all()
+    .map(parseVocabRefSentenceRow)
+    .filter((row) =>
+      parseJsonArray<{ vocabId?: string }>(row.chunks, `sentences(${row.id}).chunks`).some(
+        (chunk) => chunk.vocabId === id,
+      ),
+    )
+    .map((row) => ({ type: 'sentence' as const, id: row.id, title: row.vi, deleted: Boolean(row.deleted_at) }));
   return [...lessons, ...sentences];
 }
 
@@ -473,7 +563,7 @@ app.get('/api/admin/sentences', (req: Request, res: Response) => {
 });
 
 app.post('/api/admin/sentences', (req: Request, res: Response) => {
-  const error = requireBody(req.body, ['id', 'lessonId', 'vi', 'zh', 'tag']);
+  const error = requireBody(req.body, ['id', 'lessonId', 'vi', 'zh', 'tag']) ?? sentenceBodyError(req.body);
   if (error) return fail(res, 400, error);
   const invalid = idError(req.body.id);
   if (invalid) return fail(res, 400, invalid);
@@ -503,7 +593,7 @@ app.post('/api/admin/sentences', (req: Request, res: Response) => {
 });
 
 app.put('/api/admin/sentences/:id', (req: Request, res: Response) => {
-  const error = requireBody(req.body, ['lessonId', 'vi', 'zh', 'tag']);
+  const error = requireBody(req.body, ['lessonId', 'vi', 'zh', 'tag']) ?? sentenceBodyError(req.body);
   if (error) return fail(res, 400, error);
   const result = db.prepare(
     `UPDATE sentences SET lesson_id = ?, sort_order = ?, vi = ?, zh = ?, tag = ?, chunks = ?, note = ?, exercises = ?
@@ -531,8 +621,9 @@ app.delete('/api/admin/sentences/:id', (req: Request, res: Response) => {
 });
 
 app.post('/api/admin/sentences/:id/restore', (req: Request, res: Response) => {
-  const sentence = db.prepare('SELECT lesson_id FROM sentences WHERE id = ?').get(req.params.id);
-  if (!sentence) return fail(res, 404, '句子不存在');
+  const rawSentence = db.prepare('SELECT lesson_id FROM sentences WHERE id = ?').get(req.params.id);
+  if (rawSentence === undefined) return fail(res, 404, '句子不存在');
+  const sentence = parseSentenceLessonRow(rawSentence);
   const lesson = db.prepare('SELECT id FROM lessons WHERE id = ? AND deleted_at IS NULL').get(sentence.lesson_id);
   if (!lesson) return fail(res, 409, '所属课程已删除，请先恢复课程');
   db.prepare('UPDATE sentences SET deleted_at = NULL WHERE id = ?').run(req.params.id);
@@ -661,8 +752,9 @@ app.post('/api/admin/trash/:type/:id/restore', (req: Request, res: Response) => 
     if (issue) return fail(res, issue.status, issue.message);
   }
   if (type === 'sentences') {
-    const sentence = db.prepare('SELECT lesson_id FROM sentences WHERE id = ?').get(req.params.id);
-    if (!sentence) return fail(res, 404, '内容不存在');
+    const rawSentence = db.prepare('SELECT lesson_id FROM sentences WHERE id = ?').get(req.params.id);
+    if (rawSentence === undefined) return fail(res, 404, '内容不存在');
+    const sentence = parseSentenceLessonRow(rawSentence);
     const lesson = db.prepare('SELECT id FROM lessons WHERE id = ? AND deleted_at IS NULL').get(sentence.lesson_id);
     if (!lesson) return fail(res, 409, '所属课程已删除，请先恢复课程');
   }

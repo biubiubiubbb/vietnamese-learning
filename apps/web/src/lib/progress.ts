@@ -1,3 +1,5 @@
+import { leitnerDueAt, nextLeitnerBox } from '@viet/shared/leitner';
+
 export interface QuizScore {
   correct: number;
   total: number;
@@ -16,17 +18,14 @@ export interface ProgressState {
   sentenceCards: Record<string, CardState>;
 }
 
-const BOX_DAYS = [0, 1, 2, 4, 7, 15];
-const DAY_MS = 24 * 60 * 60 * 1000;
-
 export function emptyProgress(): ProgressState {
   return { completedLessons: [], scores: {}, cards: {}, sentenceCards: {} };
 }
 
-/** 与词条、句子共用的 5 盒 Leitner 间隔计算。 */
-function nextCard(prev: CardState | undefined, grade: 'again' | 'good'): CardState {
-  const box = grade === 'good' ? Math.min((prev?.box ?? 0) + 1, 5) : 1;
-  return { box, due: Date.now() + BOX_DAYS[box] * DAY_MS };
+/** 与词条、句子共用的 5 盒 Leitner 间隔计算（唯一实现在 @viet/shared/leitner）。 */
+function gradedCard(prev: CardState | undefined, grade: 'again' | 'good'): CardState {
+  const box = nextLeitnerBox(prev?.box, grade);
+  return { box, due: leitnerDueAt(Date.now(), box) };
 }
 
 export function completeLesson(state: ProgressState, lessonId: string): ProgressState {
@@ -45,7 +44,7 @@ export function gradeCard(
 ): ProgressState {
   return {
     ...state,
-    cards: { ...state.cards, [vocabId]: nextCard(state.cards[vocabId], grade) },
+    cards: { ...state.cards, [vocabId]: gradedCard(state.cards[vocabId], grade) },
   };
 }
 
@@ -59,7 +58,7 @@ export function gradeSentence(
     ...state,
     sentenceCards: {
       ...state.sentenceCards,
-      [sentenceId]: nextCard(state.sentenceCards[sentenceId], grade),
+      [sentenceId]: gradedCard(state.sentenceCards[sentenceId], grade),
     },
   };
 }

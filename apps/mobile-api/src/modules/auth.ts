@@ -1,11 +1,26 @@
 import crypto from 'node:crypto';
 import express from 'express';
 import type { Request, Response } from 'express';
-import { db, now } from '../db.js';
+import type { AccountDto, AuthSessionDto } from '@viet/mobile-contracts/types';
+import { hashPassword, verifyPassword } from '@viet/shared/server/password';
+import {
+  LOGIN_LIMIT_PER_HOUR,
+  RATE_LIMIT_WINDOW_MS,
+  REFRESH_LIMIT_PER_HOUR,
+  REGISTER_LIMIT_PER_HOUR,
+} from '../config.js';
+import { now } from '@viet/shared/server/db';
+import { db } from '../db.js';
 import { signAccessToken } from '../jwt.js';
 import { requireAuth } from '../middleware/bearer.js';
-
-type Row = any;
+import { createIpRateLimiter, type RateLimitDecision } from '../middleware/rateLimit.js';
+import {
+  parseRefreshTokenRow,
+  parseUserRow,
+  parseUserStatusRow,
+  requireRow,
+  type UserRow,
+} from '../rows.js';
 
 const REFRESH_DAYS = 30;
 const LOCK_ATTEMPTS = 5;
@@ -15,30 +30,18 @@ function fail(res: Response, status: number, code: string, message: string) {
   res.status(status).json({ error: { code, message } });
 }
 
-export function hashPassword(password: string): string {
-  const salt = crypto.randomBytes(16).toString('hex');
-  const hash = crypto.scryptSync(password, salt, 64).toString('hex');
-  return `scrypt$${salt}$${hash}`;
+function rejectIfLimited(res: Response, decision: RateLimitDecision): boolean {
+  if (!decision.limited) return false;
+  res.setHeader('Retry-After', String(decision.retryAfter));
+  fail(res, 429, 'rate_limited', '操作过于频繁，请稍后再试');
+  return true;
 }
 
-export function verifyPassword(password: string, stored: string): boolean {
-  const parts = String(stored ?? '').split('$');
-  if (parts.length !== 3 || parts[0] !== 'scrypt') return false;
-  const salt = parts[1];
-  const hash = parts[2];
-  if (!salt || !hash) return false;
-  const candidate = crypto.scryptSync(password, salt, 64).toString('hex');
-  const a = Buffer.from(hash, 'hex');
-  const b = Buffer.from(candidate, 'hex');
-  if (a.length !== b.length) return false;
-  return crypto.timingSafeEqual(a, b);
-}
-
-function accountOf(user: Row) {
+function accountOf(user: UserRow): AccountDto {
   return {
     id: String(user.id),
     username: user.username,
-    displayName: user.display_name,
+    displayName: user.display_name.trim() || user.username,
     createdAt: new Date(user.created_at).toISOString(),
   };
 }
@@ -50,19 +53,24 @@ function getDevice(req: Request): string {
   return ua.slice(0, 200) || 'unknown';
 }
 
+function findUserById(userId: number): UserRow {
+  const raw = db.prepare('SELECT * FROM users WHERE id = ?').get(userId);
+  return parseUserRow(requireRow(raw, `users(${userId})`));
+}
+
 /** 签发一个会话：新 access token + 轮换的 refresh token（可选撤销旧 token_hash）。 */
-function issueSession(req: Request, userId: number, oldTokenHash?: string) {
-  const user = db.prepare('SELECT * FROM mobile_users WHERE id = ?').get(userId) as Row;
+function issueSession(req: Request, userId: number, oldTokenHash?: string): AuthSessionDto {
+  const user = findUserById(userId);
   const accessToken = signAccessToken(userId);
   const refreshToken = crypto.randomBytes(48).toString('base64url');
   const tokenHash = crypto.createHash('sha256').update(refreshToken).digest('hex');
   const createdAt = now();
   const expiresAt = createdAt + REFRESH_DAYS * 24 * 60 * 60 * 1000;
   if (oldTokenHash) {
-    db.prepare('UPDATE mobile_refresh_tokens SET revoked_at = ? WHERE token_hash = ?').run(createdAt, oldTokenHash);
+    db.prepare('UPDATE user_refresh_tokens SET revoked_at = ? WHERE token_hash = ?').run(createdAt, oldTokenHash);
   }
   db.prepare(
-    'INSERT INTO mobile_refresh_tokens (user_id, token_hash, device, created_at, expires_at) VALUES (?, ?, ?, ?, ?)',
+    'INSERT INTO user_refresh_tokens (user_id, token_hash, device, created_at, expires_at) VALUES (?, ?, ?, ?, ?)',
   ).run(userId, tokenHash, getDevice(req), createdAt, expiresAt);
   return {
     accessToken,
@@ -73,8 +81,13 @@ function issueSession(req: Request, userId: number, oldTokenHash?: string) {
 
 export function createAuthRouter(): express.Router {
   const router = express.Router();
+  const limitOptions = { windowMs: RATE_LIMIT_WINDOW_MS };
+  const registerLimiter = createIpRateLimiter({ limit: REGISTER_LIMIT_PER_HOUR, ...limitOptions });
+  const loginLimiter = createIpRateLimiter({ limit: LOGIN_LIMIT_PER_HOUR, ...limitOptions });
+  const refreshLimiter = createIpRateLimiter({ limit: REFRESH_LIMIT_PER_HOUR, ...limitOptions });
 
   router.post('/register', (req: Request, res: Response) => {
+    if (rejectIfLimited(res, registerLimiter(req.ip ?? 'unknown'))) return;
     const username = String(req.body?.username ?? '').trim();
     const password = String(req.body?.password ?? '');
     const displayName = String(req.body?.displayName ?? '').trim() || username;
@@ -87,7 +100,7 @@ export function createAuthRouter(): express.Router {
     let userId: number;
     try {
       const result = db.prepare(
-        'INSERT INTO mobile_users (username, password_hash, display_name, created_at) VALUES (?, ?, ?, ?)',
+        "INSERT INTO users (username, password_hash, display_name, status, created_at) VALUES (?, ?, ?, 'normal', ?)",
       ).run(username, hashPassword(password), displayName, now());
       userId = Number(result.lastInsertRowid);
     } catch (e) {
@@ -99,49 +112,61 @@ export function createAuthRouter(): express.Router {
   });
 
   router.post('/login', (req: Request, res: Response) => {
+    if (rejectIfLimited(res, loginLimiter(req.ip ?? 'unknown'))) return;
     const username = String(req.body?.username ?? '').trim();
     const password = String(req.body?.password ?? '');
-    const user = db
-      .prepare('SELECT * FROM mobile_users WHERE username = ? COLLATE NOCASE')
-      .get(username) as Row | undefined;
-    if (!user || user.disabled) {
+    const raw = db
+      .prepare('SELECT * FROM users WHERE username = ? COLLATE NOCASE')
+      .get(username);
+    const user = raw === undefined ? undefined : parseUserRow(raw);
+    if (!user || user.status !== 'normal') {
       return fail(res, 401, 'invalid_credentials', '用户名或密码错误');
     }
     if (!verifyPassword(password, user.password_hash)) {
-      if (user.locked_until && Number(user.locked_until) > now()) {
-        const minutes = Math.max(1, Math.ceil((Number(user.locked_until) - now()) / 60000));
+      if (user.locked_until && user.locked_until > now()) {
+        const minutes = Math.max(1, Math.ceil((user.locked_until - now()) / 60000));
         return fail(res, 423, 'account_locked', `账号已锁定，请约 ${minutes} 分钟后再试`);
       }
-      const attempts = Number(user.failed_attempts ?? 0) + 1;
+      const attempts = user.failed_attempts + 1;
       if (attempts >= LOCK_ATTEMPTS) {
-        db.prepare('UPDATE mobile_users SET failed_attempts = 0, locked_until = ? WHERE id = ?')
+        db.prepare('UPDATE users SET failed_attempts = 0, locked_until = ? WHERE id = ?')
           .run(now() + LOCK_DURATION_MS, user.id);
       } else {
-        db.prepare('UPDATE mobile_users SET failed_attempts = ? WHERE id = ?').run(attempts, user.id);
+        db.prepare('UPDATE users SET failed_attempts = ? WHERE id = ?').run(attempts, user.id);
       }
       return fail(res, 401, 'invalid_credentials', '用户名或密码错误');
     }
-    db.prepare('UPDATE mobile_users SET failed_attempts = 0, locked_until = NULL, last_login_at = ? WHERE id = ?')
+    db.prepare('UPDATE users SET failed_attempts = 0, locked_until = NULL, last_login_at = ? WHERE id = ?')
       .run(now(), user.id);
-    res.json(issueSession(req, Number(user.id)));
+    res.json(issueSession(req, user.id));
   });
 
   router.post('/refresh', (req: Request, res: Response) => {
+    if (rejectIfLimited(res, refreshLimiter(req.ip ?? 'unknown'))) return;
     const refreshToken = String(req.body?.refreshToken ?? '');
     if (!refreshToken) return fail(res, 401, 'invalid_refresh_token', '刷新令牌无效');
     const tokenHash = crypto.createHash('sha256').update(refreshToken).digest('hex');
-    const row = db
-      .prepare('SELECT * FROM mobile_refresh_tokens WHERE token_hash = ?')
-      .get(tokenHash) as Row | undefined;
-    if (!row) return fail(res, 401, 'invalid_refresh_token', '刷新令牌无效');
-    const userId = Number(row.user_id);
+    const raw = db
+      .prepare('SELECT * FROM user_refresh_tokens WHERE token_hash = ?')
+      .get(tokenHash);
+    if (!raw) return fail(res, 401, 'invalid_refresh_token', '刷新令牌无效');
+    const row = parseRefreshTokenRow(raw);
+    const userId = row.user_id;
     if (row.revoked_at) {
       // 已撤销的令牌被再次使用：按复用攻击处理，撤销该用户全部未撤销的刷新令牌。
-      db.prepare('UPDATE mobile_refresh_tokens SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL')
+      db.prepare('UPDATE user_refresh_tokens SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL')
         .run(now(), userId);
       return fail(res, 401, 'token_reused', '刷新令牌已失效，请重新登录');
     }
-    if (Number(row.expires_at) <= now()) {
+    const account = parseUserStatusRow(
+      requireRow(db.prepare('SELECT status FROM users WHERE id = ?').get(userId), `users(${userId})`),
+    );
+    if (account.status !== 'normal') {
+      db.prepare('UPDATE user_refresh_tokens SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL')
+        .run(now(), userId);
+      return fail(res, 403, 'account_disabled', '账号已被禁用，请联系管理员');
+    }
+    if (row.expires_at <= now()) {
       return fail(res, 401, 'expired', '登录已过期，请重新登录');
     }
     res.json(issueSession(req, userId, tokenHash));
@@ -151,17 +176,16 @@ export function createAuthRouter(): express.Router {
     const refreshToken = String(req.body?.refreshToken ?? '');
     if (refreshToken) {
       const tokenHash = crypto.createHash('sha256').update(refreshToken).digest('hex');
-      db.prepare('UPDATE mobile_refresh_tokens SET revoked_at = ? WHERE token_hash = ? AND revoked_at IS NULL')
+      db.prepare('UPDATE user_refresh_tokens SET revoked_at = ? WHERE token_hash = ? AND revoked_at IS NULL')
         .run(now(), tokenHash);
     }
     res.json({ ok: true });
   });
 
   router.get('/me', requireAuth, (req: Request, res: Response) => {
-    const user = db
-      .prepare('SELECT * FROM mobile_users WHERE id = ?')
-      .get(req.auth!.userId) as Row | undefined;
-    if (!user) return fail(res, 401, 'unauthorized', '请先登录');
+    const raw = db.prepare('SELECT * FROM users WHERE id = ?').get(req.auth!.userId);
+    if (raw === undefined) return fail(res, 401, 'unauthorized', '请先登录');
+    const user = parseUserRow(raw);
     res.json({ account: accountOf(user) });
   });
 
