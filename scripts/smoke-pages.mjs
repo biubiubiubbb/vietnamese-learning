@@ -141,11 +141,11 @@ async function runPractice(page, siteBase, vocabByZh) {
       }
       if (mode.key === 'untoned') {
         for (const item of results) {
+          // 主人拍板：补全声调题型接受不带声调的答案，去掉声调的输入必须判对
           assert.ok(
-            item.feedback.includes('✓ 答对了') || item.feedback.includes('字母对了，声调还没写对'),
-            `补全声调输入去调文本应判对或提示声调不对：${item.feedback}`,
+            item.feedback.includes('✓ 答对了'),
+            `补全声调输入去调文本应判对：${item.input} → ${item.feedback}`,
           );
-          if (!item.ok) assert.ok(item.answerShown, '补全声调判错后应展示正确答案');
         }
       }
       if (mode.key === 'translate') {

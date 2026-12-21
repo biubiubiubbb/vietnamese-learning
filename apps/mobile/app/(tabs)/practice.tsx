@@ -5,6 +5,7 @@ import { AudioButton } from '@/components/AudioButton';
 import { PaperScreen } from '@/components/PaperScreen';
 import { ErrorView, LoadingView } from '@/components/StateViews';
 import { useLearning } from '@/features/learning';
+import { TONELESS_HINT } from '@/features/practice-copy';
 import { colors, fonts } from '@/theme';
 
 const kinds = [
@@ -57,7 +58,7 @@ export default function PracticePage() {
       </View>
       <View style={styles.rule}>
         <Text style={styles.ruleTitle}>答题小抄</Text>
-        <Text style={styles.ruleText}>输入越南语时，可以不带声调，如「xin chao」也能判对。</Text>
+        <Text style={styles.ruleText}>{TONELESS_HINT}</Text>
       </View>
       <View style={styles.preview}>
         <Text style={styles.previewTitle}>高频词抢先练</Text>

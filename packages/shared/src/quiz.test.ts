@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { checkAnswer, checkFill, normalizeAnswer, stripTones } from './quiz.ts';
+import { checkAnswer, checkFill, evaluateAnswer, normalizeAnswer, stripTones } from './quiz';
 
 test('stripTones 去掉声调符号、ă/â 的附加符号与 đ 的横杠，并归一大小写和空白', () => {
   // 六个声调：ngang / sắc / huyền / hỏi / ngã / nặng
@@ -72,14 +72,13 @@ test('checkFill 精确比对（归一后）并支持 accept 备选答案', () =>
   assert.equal(checkFill('', 'xin chào'), false);
 });
 
-test('checkAnswer 对 exact 与 toneless 两种模式都给出一致的对错判定', () => {
+test('checkAnswer 的 exact 模式保留声调严格比对', () => {
   // 多音节、带声调的完整拼写：归一后命中
   assert.equal(checkAnswer('  Xin chào! ', 'xin chào', 'exact'), true);
-  assert.equal(checkAnswer('  Xin chào! ', 'xin chào', 'toneless'), true);
-  assert.equal(checkAnswer('Hà   Nội.', 'hà nội', 'toneless'), true);
-  // 全拼但漏声调：默认按错处理（toneless 模式也只用于提示「字母对、声调错」）
+  assert.equal(checkAnswer('Hà   Nội.', 'hà nội', 'exact'), true);
+  // 全拼但漏声调：exact 模式判错
   assert.equal(checkAnswer('xin chao', 'xin chào', 'exact'), false);
-  assert.equal(checkAnswer('xin chao', 'xin chào', 'toneless'), false);
+  assert.equal(checkAnswer('ha noi', 'hà nội', 'exact'), false);
   // 部分正确 / 多词 / 错词
   assert.equal(checkAnswer('xin', 'xin chào', 'exact'), false);
   assert.equal(checkAnswer('xin chào bạn', 'xin chào', 'exact'), false);
@@ -89,4 +88,37 @@ test('checkAnswer 对 exact 与 toneless 两种模式都给出一致的对错判
   assert.equal(checkAnswer('xin, chào', 'xin chào', 'exact'), false);
   // 大小写不敏感
   assert.equal(checkAnswer('XIN CHÀO', 'xin chào', 'exact'), true);
+  // 缺省模式为 exact
+  assert.equal(checkAnswer('xin chao', 'xin chào'), false);
+  assert.equal(checkAnswer('xin chào', 'xin chào'), true);
+});
+
+test('checkAnswer 的 toneless 模式接受不带声调的输入', () => {
+  // 主人拍板：/practice?mode=untoned 接受不带声调的答案
+  assert.equal(checkAnswer('xin chao', 'xin chào', 'toneless'), true);
+  assert.equal(checkAnswer('ha noi', 'hà nội', 'toneless'), true);
+  // 带声调当然也对
+  assert.equal(checkAnswer('xin chào', 'xin chào', 'toneless'), true);
+  assert.equal(checkAnswer('  Xin chào! ', 'xin chào', 'toneless'), true);
+  // 多音节整体去调比对
+  assert.equal(checkAnswer('tieng viet', 'Tiếng Việt', 'toneless'), true);
+  assert.equal(checkAnswer('tieng Viet', 'Tiếng Việt', 'toneless'), true);
+  // 字母不对仍判错
+  assert.equal(checkAnswer('xin chao', 'xin chào', 'toneless'), true);
+  assert.equal(checkAnswer('cam on', 'cảm ơn', 'toneless'), true);
+  assert.equal(checkAnswer('chao', 'xin chào', 'toneless'), false);
+  assert.equal(checkAnswer('xin', 'xin chào', 'toneless'), false);
+  assert.equal(checkAnswer('xin chào bạn', 'xin chào', 'toneless'), false);
+  // accept 备选在 toneless 模式下同样按去调比对
+  assert.equal(checkAnswer('xin chao', 'xin chào', 'toneless', ['Xin chao']), true);
+  assert.equal(checkAnswer('cam on', 'xin chào', 'toneless', ['khác']), false);
+  // 词形差异仍然判错（不是所有近似都算对）
+  assert.equal(checkAnswer('chao xin', 'xin chào', 'toneless'), false);
+});
+
+test('evaluateAnswer 额外标出「字母对、声调不对」', () => {
+  assert.deepEqual(evaluateAnswer('xin chào', 'xin chào', 'exact'), { ok: true, toneMismatch: false });
+  assert.deepEqual(evaluateAnswer('xin chao', 'xin chào', 'exact'), { ok: false, toneMismatch: true });
+  assert.deepEqual(evaluateAnswer('xin chao', 'xin chào', 'toneless'), { ok: true, toneMismatch: false });
+  assert.deepEqual(evaluateAnswer('cam on', 'xin chào', 'exact'), { ok: false, toneMismatch: false });
 });

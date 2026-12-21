@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { VOCAB } from '../content/vocab';
 import { SENTENCES } from '../content/sentences';
-import { checkAnswer, stripTones } from '../lib/quiz';
+import { checkAnswer, stripTones } from '@viet/shared/quiz';
 import { speak } from '../lib/speech';
 
 type Mode = 'listen-word' | 'listen-sentence' | 'dictation' | 'untoned' | 'translate';
@@ -118,7 +118,6 @@ function Runner({ mode, onRestart }: { mode: Mode; onRestart: () => void }) {
   const [value, setValue] = useState('');
   const [submitted, setSubmitted] = useState(false);
   const [score, setScore] = useState(0);
-  const [nearTone, setNearTone] = useState(false);
   const [showHint, setShowHint] = useState(false);
 
   if (idx >= questions.length) {
@@ -144,15 +143,12 @@ function Runner({ mode, onRestart }: { mode: Mode; onRestart: () => void }) {
     if (q.kind === 'choice') {
       if (selected === null) return;
       if (selected === q.answer) setScore((s) => s + 1);
-      setNearTone(false);
       setSubmitted(true);
       return;
     }
     if (!value.trim()) return;
     const ok = checkAnswer(value, q.answer, q.check);
-    const near = q.check === 'toneless' && !ok && stripTones(value) === stripTones(q.answer);
     if (ok) setScore((s) => s + 1);
-    setNearTone(near);
     setSubmitted(true);
   };
 
@@ -161,7 +157,6 @@ function Runner({ mode, onRestart }: { mode: Mode; onRestart: () => void }) {
     setSelected(null);
     setValue('');
     setSubmitted(false);
-    setNearTone(false);
     setShowHint(false);
   };
 
@@ -239,11 +234,7 @@ function Runner({ mode, onRestart }: { mode: Mode; onRestart: () => void }) {
       {submitted && (
         <div className="anim-pop mt16">
           <strong style={{ color: choiceOk || inputOk ? 'var(--ok)' : 'var(--err)' }}>
-            {choiceOk || inputOk
-              ? '✓ 答对了'
-              : nearTone
-                ? '✗ 字母对了，声调还没写对'
-                : '✗ 再听一遍试试'}
+            {choiceOk || inputOk ? '✓ 答对了' : '✗ 再听一遍试试'}
           </strong>
           {!(choiceOk || inputOk) && (
             <p className="muted mt8" style={{ fontSize: 14 }}>

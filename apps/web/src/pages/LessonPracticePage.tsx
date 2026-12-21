@@ -4,7 +4,7 @@ import { lessonById, unitOfLesson, getNextLesson } from '../content/curriculum';
 import { exercisesOfLesson } from '../content/sentences';
 import { type Exercise } from '../content/types';
 import { useProgress } from '../components/ProgressContext';
-import { checkFill } from '../lib/quiz';
+import { checkFill } from '@viet/shared/quiz';
 import { speak, stopSpeaking } from '../lib/speech';
 import SpeakButton from '../components/SpeakButton';
 import SentencePractice from '../components/SentencePractice';

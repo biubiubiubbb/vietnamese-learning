@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { exercisesOfLesson, sentencesOfLesson } from '../content/sentences';
-import { checkFill, normalizeAnswer } from '../lib/quiz';
+import { checkFill, normalizeAnswer } from '@viet/shared/quiz';
 import { CHUNK_ROLE_COLOR, type Sentence, type SentenceExercise } from '../content/types';
 
 type BlankEx = Extract<SentenceExercise, { type: 'blank' }>;

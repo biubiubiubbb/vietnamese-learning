@@ -4,8 +4,8 @@
 
 ## 目录
 
-- `packages/shared`：静态课程内容、发音数据与类型，只放纯数据。
-- `packages/mobile-contracts`：移动端 DTO 与 Leitner 纯函数，移动端契约的唯一定义处。
+- `packages/shared`：静态课程内容、发音数据与类型，以及跨端共用的纯函数（Leitner 间隔、判分）；只放纯数据与纯函数。
+- `packages/mobile-contracts`：移动端 DTO 与 Leitner 适配层，移动端契约的唯一定义处。
 - `apps/api`：主后端（Express + `node:sqlite`），端口 8787，负责内容、客户账号、中后台、音频与翻译。
 - `apps/web`：学习端 SPA，端口 5173。
 - `apps/admin`：内容中后台 SPA，端口 5174。
@@ -48,7 +48,8 @@
 - Leitner 五盒间隔只允许在 `packages/shared/src/leitner.ts` 定义（`@viet/shared/leitner`），其余包不得自建间隔常量表或同名函数，一律导入调用；盒子晋级/降级与间隔计算都走 `nextLeitnerBox` / `leitnerIntervalDays` / `leitnerDueAt`。
 - 密码哈希只允许在 `packages/shared/src/server/password.ts` 实现（`@viet/shared/server/password`）：新写入格式 `scrypt$v1$<salt>$<hash>`，校验同时兼容旧格式 `salt:hash` 与 `scrypt$salt$hash`。哈希格式解析只在 `parsePasswordHash` 边界做一次并返回 `ParsedPasswordHash`，内部逻辑只信任该类型；其余包不得自建 `hashPassword` / `verifyPassword` 或 scrypt 实现。
 - 数据库客户端与共享工具只允许在 `packages/shared/src/server/db.ts` 定义（`@viet/shared/server/db`）：`DbClient` / `DbStatement` / `DbResult`、`createDbClient`、`now`、`jsonParse`（当前无 jsonParse 调用）。各 app 的 `db.ts` 只保留路径解析、建表 SQL 并导出 `db`；其余包不得自建这些类型/函数或直接 `new DatabaseSync`。
-- 依赖白名单：`api` / `web` / `admin` 只能用 `@viet/shared`；`mobile` 只能用 `@viet/mobile-contracts`；`mobile-api` 可用 `@viet/mobile-contracts` 与 `@viet/shared`；禁止跨 app 相对导入。
+- 判分逻辑只允许在 `packages/shared/src/quiz.ts` 定义（`@viet/shared/quiz`）：`normalizeAnswer`、`stripTones`、`checkFill`、`checkAnswer`、`evaluateAnswer`；web 与 mobile 共用同一份判分，不得各写一套。`exact` 模式保留声调严格比对，`toneless` 模式接受用户输入不带声调。
+- 依赖白名单：`api` / `web` / `admin` 只能用 `@viet/shared`；`mobile` 可用 `@viet/mobile-contracts` 与 `@viet/shared`；`mobile-api` 可用 `@viet/mobile-contracts` 与 `@viet/shared`；禁止跨 app 相对导入。
 - `apps/mobile-api` 必须从 `@viet/mobile-contracts/types` 导入 DTO，不得本地重抄契约接口。响应形状以 contracts 为准。
 - `apps/web/src/content` 下除 `live.ts` 外只能是 `export * from '@viet/shared/...'`。
 - `docs/feature-map/` 每个功能页必须包含 `## 验证入口` 小节，引用的脚本/文件路径必须真实存在，`README.md` 总入口必须在；新增或改动功能时同步对应功能页，并在「验证入口」第一行标记 `自动验证：有` 或 `自动验证：无`。

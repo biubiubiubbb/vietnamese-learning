@@ -11,6 +11,7 @@
     "./sentences": "./src/sentences.ts",
     "./pronunciation": "./src/pronunciation.ts",
     "./leitner": "./src/leitner.ts",
+    "./quiz": "./src/quiz.ts",
     "./server/password": "./src/server/password.ts",
     "./server/db": "./src/server/db.ts",
     "./styles/global.css": "./styles/global.css",

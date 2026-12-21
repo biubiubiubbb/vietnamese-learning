@@ -31,7 +31,7 @@
 - `node scripts/smoke-runtime.mjs` — 断言「GET /api/content 返回完整且引用自洽的内容」：每条句子都能找到所属课次；断言「客户账号注册 / 登录态 / 进度写入与读取」覆盖 `progress/lesson` 写入。
 - `node scripts/smoke-web.mjs` — 首页真实渲染断言（今日任务中的练习入口）。
 - `npm test -w @viet/api` — 含 `trash-restore.test.mjs`，覆盖句子写入接口的校验与恢复。
-- `npm test -w @viet/web` — `apps/web/src/lib/quiz.test.mjs` 覆盖 `checkFill` / `checkAnswer` 判分边界（句子练习的挖空与中译越都用 `checkFill`）。
+- `npm test -w @viet/shared` — `packages/shared/src/quiz.test.ts` 覆盖 `checkFill` / `checkAnswer` 判分边界（句子练习的挖空与中译越都用 `checkFill`）。
 - `bash scripts/verify.sh` — 完整验证入口。
 
 ## 坑

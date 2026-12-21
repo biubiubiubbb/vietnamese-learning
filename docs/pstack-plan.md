@@ -330,3 +330,16 @@ harness 报红能力验证（均为临时改动，已还原）：
   - **退出登录**：RN Web 的 `Alert.alert` 是空实现（`class Alert { static alert() {} }`），红测试先证实不装垫片时点「退出」无弹窗、等待 `欢迎回来` 超时。垫片做法：从导出产物里定位 Alert 模块 ID（`globalThis.__r(458)`），确认 `String(Alert.alert)` 是空壳后替换为 DOM 弹窗（渲染标题/正文/按钮，点击按钮调 `button.onPress`），再断言：弹窗标题 `退出登录`、文案 `退出后本地会话将被清除。` → 点「退出」→ 回到登录页（`欢迎回来`）→ `localStorage` 的 `viet.mobile.session` 为 null → 旧 refreshToken 调 `/api/v1/auth/refresh` 返回 401 `token_reused`。
 - 红绿证据：临时去掉垫片运行 `node scripts/smoke-mobile-web.mjs`，练习 tab 与音频断言通过、退出登录报 `等待超时（退出登录确认弹窗）`（EXIT=1）；恢复垫片后 9 项全过（EXIT=0）。
 - 文档：`docs/feature-map/mobile-learning.md` 补充三项断言与 RN Web Alert/音频 DOM 的坑；`docs/feature-map/README.md` 待验证清单更新为「真实发声与真实麦克风录音」「RN Web Alert 空实现」。
+
+## 15. 第八轮：主人拍板的产品改动
+
+### U24 宽松判分（判分逻辑收敛到共享包）
+
+- 主人拍板：`/practice?mode=untoned` 接受不带声调的答案。
+- 判分逻辑从 `apps/web/src/lib/quiz.ts` 移到 `packages/shared/src/quiz.ts`（`@viet/shared/quiz`），web 与 mobile 共用同一份纯函数，不依赖任何框架：
+  - `normalizeAnswer`（大小写 / 首尾空白 / 首尾标点 / 连续空白归一，保留声调）、`stripTones`（去声调与 đ 的横杠）、`checkFill`（严格比对 + accept 备选）、`checkAnswer`（按 `exact` / `toneless` 分派）、`evaluateAnswer`（额外标出「字母对、声调不对」）。
+  - `exact` 保留声调严格比对；`toneless` 按去调后的文本比对，`xin chao` 对 `xin chào` 判对；两种模式都支持 accept 备选。
+- 调用方迁移：`apps/web/src/pages/PracticePage.tsx`、`apps/web/src/components/SentencePractice.tsx`、`apps/web/src/pages/LessonPracticePage.tsx` 改为 `import ... from '@viet/shared/quiz'`；`apps/web/src/lib/quiz.ts` 与其测试文件删除。
+- `apps/mobile` 依赖白名单放开 `@viet/shared`（`app-import-boundaries` 规则同步），移动端练习页的「答题小抄」文案抽到 `apps/mobile/src/features/practice-copy.ts`，由 `apps/mobile/src/features/practice-copy.test.mjs` 锁定「文案说不带声调也能判对」与实现一致。
+- 结构检查新增规则 `quiz-single-source`（判分函数只允许在 `packages/shared/src/quiz.ts` 定义），先写反例测试证明报红。
+- 行为变化（仅此一处，为主人拍板）：`/practice?mode=untoned` 输入去掉声调的文本现在判对，原「✗ 字母对了，声调还没写对」提示随之删除（该提示在新口径下不可达）。其余题型（听写、中译越）仍是 `exact` 严格比对。

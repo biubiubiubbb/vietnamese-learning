@@ -105,17 +105,30 @@ test('app-import-boundaries 拦截跨 app 导入与不允许的 @viet 包', () =
   });
 });
 
-test("app-import-boundaries 允许 mobile-api 引用 @viet/shared，但禁止 mobile 引用 @viet/shared，也禁止跨 app 相对导入", () => {
+test("app-import-boundaries 允许 mobile-api 与 mobile 引用 @viet/shared，但禁止跨 app 相对导入", () => {
   withRepo({
     "apps/mobile-api/src/progress.ts": "import { nextLeitnerBox } from '@viet/shared/leitner';\nexport { nextLeitnerBox };\n",
-    "apps/mobile/app/index.tsx": "import { nextLeitnerBox } from '@viet/shared/leitner';\nexport { nextLeitnerBox };\n",
+    "apps/mobile/app/index.tsx": "import { checkAnswer } from '@viet/shared/quiz';\nexport { checkAnswer };\n",
     "apps/mobile-api/src/bad.ts": "import { readFileSync } from '../../api/src/db';\nexport { readFileSync };\n",
   }, (dir) => {
     const violations = violationsOf(dir, "app-import-boundaries");
     assert.deepEqual(violations.map((item) => item.file).sort(), [
       "apps/mobile-api/src/bad.ts",
-      "apps/mobile/app/index.tsx",
     ]);
+  });
+});
+test("quiz-single-source 拦截在 packages/shared 之外定义的判分函数", () => {
+  withRepo({
+    "apps/web/src/lib/quiz.ts": "export function checkAnswer(input: string, answer: string) {\n  return input === answer;\n}\n",
+    "apps/mobile/src/judge.ts": "export const stripTones = (s: string) => s;\n",
+    "packages/shared/src/quiz.ts": "export function checkAnswer(input: string, answer: string) {\n  return input === answer;\n}\n",
+  }, (dir) => {
+    const violations = violationsOf(dir, "quiz-single-source");
+    assert.deepEqual(violations.map((item) => item.file).sort(), [
+      "apps/mobile/src/judge.ts",
+      "apps/web/src/lib/quiz.ts",
+    ]);
+    assert.ok(violations.every((item) => /@viet\/shared\/quiz/.test(item.message)));
   });
 });
 

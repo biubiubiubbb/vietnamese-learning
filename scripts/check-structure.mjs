@@ -10,7 +10,7 @@ const ALLOWED_WORKSPACE_DEPS = {
   web: ['@viet/shared'],
   admin: ['@viet/shared'],
   'mobile-api': ['@viet/mobile-contracts', '@viet/shared'],
-  mobile: ['@viet/mobile-contracts'],
+  mobile: ['@viet/mobile-contracts', '@viet/shared'],
 };
 
 // 共享包之间允许的定向依赖：mobile-contracts 的 Leitner 适配层复用 shared 的唯一纯函数实现
@@ -39,6 +39,18 @@ const LEITNER_DEFINITION_PATTERNS = [
   },
 ];
 
+// 判分逻辑的唯一实现归 packages/shared 所有；其余包只能导入调用
+const QUIZ_SINGLE_SOURCE_FILE = 'packages/shared/src/quiz.ts';
+const QUIZ_DEFINITION_PATTERNS = [
+  {
+    pattern: /\bfunction\s+(?:normalizeAnswer|stripTones|checkFill|checkAnswer|evaluateAnswer)\b/,
+    label: '本地判分函数',
+  },
+  {
+    pattern: /\b(?:const|let)\s+(?:normalizeAnswer|stripTones|checkFill|checkAnswer|evaluateAnswer)\s*(?::[^=]+)?=\s*(?:async\s*)?(?:\([^)]*\)|[A-Za-z_$][\w$]*)\s*=>/,
+    label: '本地判分函数',
+  },
+];
 const CONTRACT_DTO_NAMES = [
   'AccountDto',
   'AuthSessionDto',
@@ -250,6 +262,30 @@ const RULES = [
               file: file.path,
               line: lineOf(file.text, match.index ?? 0),
               message: `发现${label}「${match[0].trim()}」，请改为从 @viet/shared/leitner 导入`,
+            });
+            break;
+          }
+        }
+      }
+      return violations;
+    },
+  },
+  {
+    id: 'quiz-single-source',
+    description: '判分逻辑只允许在 packages/shared/src/quiz.ts 定义，web 与 mobile 共用同一份，其余包不得自建判分实现',
+    check({ files }) {
+      const violations = [];
+      for (const file of files) {
+        if (file.path === QUIZ_SINGLE_SOURCE_FILE) continue;
+        if (file.path.endsWith('.test.ts') || file.path.endsWith('.test.mjs')) continue;
+        for (const { pattern, label } of QUIZ_DEFINITION_PATTERNS) {
+          const match = pattern.exec(file.text);
+          if (match) {
+            violations.push({
+              rule: this.id,
+              file: file.path,
+              line: lineOf(file.text, match.index ?? 0),
+              message: `发现${label}「${match[0].trim()}」，请改为从 @viet/shared/quiz 导入`,
             });
             break;
           }
