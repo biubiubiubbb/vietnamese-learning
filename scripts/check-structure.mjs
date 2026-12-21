@@ -548,6 +548,42 @@ const RULES = [
     },
   },
   {
+    id: 'no-git-history-in-tests',
+    description: '测试与脚本不得依赖 git 历史对象（CI 是浅克隆，fetch-depth 1）：需要历史样本就固化成 scripts/fixtures/ 夹具',
+    check({ rootDir }) {
+      const violations = [];
+      const skip = new Set(['scripts/check-structure.mjs', 'scripts/check-structure.test.mjs']);
+      const pattern = /\bgit\b[^\n]{0,60}?\b(show|log|cat-file|rev-list|blame|diff-tree)\b/;
+      const walk = (dir) => {
+        if (!fs.existsSync(dir)) return;
+        for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+          const full = path.join(dir, entry.name);
+          if (entry.isDirectory()) {
+            if (entry.name === 'node_modules' || entry.name === 'dist' || entry.name === '.git') continue;
+            walk(full);
+            continue;
+          }
+          if (!/\.(mjs|cjs|js|ts|tsx)$/.test(entry.name)) continue;
+          const rel = path.relative(rootDir, full).split(path.sep).join('/');
+          if (skip.has(rel)) continue;
+          fs.readFileSync(full, 'utf8').split('\n').forEach((line, index) => {
+            if (!pattern.test(line)) return;
+            violations.push({
+              rule: this.id,
+              file: rel,
+              line: index + 1,
+              message: `不得依赖 git 历史对象（CI 是浅克隆，fetch-depth 1）：${line.trim().slice(0, 80)}`,
+            });
+          });
+        }
+      };
+      walk(path.join(rootDir, 'scripts'));
+      walk(path.join(rootDir, 'apps'));
+      walk(path.join(rootDir, 'packages'));
+      return violations;
+    },
+  },
+  {
     id: 'feature-map-verification-entries',
     description: 'docs/feature-map/ 每个功能页必须有「验证入口」小节且其中引用的仓库路径真实存在；README.md 总入口必须存在',
     check({ rootDir }) {

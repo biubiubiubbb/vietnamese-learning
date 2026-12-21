@@ -75,6 +75,7 @@
 - `apps/mobile-api` 的 build 用 tsup 打包（`noExternal: ['@viet/shared']`），因为 `@viet/shared` 的 exports 指向 `.ts` 源，Node 无法在运行时直接加载。
 - 测试：api 与 mobile-api 用 `node --import tsx --test`，在测试内 spawn 真实服务；纯函数测试放在同目录 `*.test.mjs` / `*.test.ts`。
 - test 脚本一律传**显式 glob**（如 `node --test "src/**/*.test.mjs"`、`tsx --test "src/*.test.ts"`），引号包住整串让 Node 自己展开；**不要传目录**（如 `node --test src`）——Node 24 会把它当模块路径报 `Cannot find module '.../src'`，Node 26 却能跑通，本机跑绿会掩盖这个差异。仓库脚本要同时在 Node 24（CI）与 26（本机）成立，改完用 `PATH=<node24>/bin:$PATH bash scripts/verify.sh` 复跑一次；结构规则 `test-scripts-use-glob` 会拦回归。
+- 测试与脚本不得依赖 git 历史对象（CI 是浅克隆：`actions/checkout` 默认 `fetch-depth: 1`，历史提交对象不存在，本地有完整历史所以容易「本地绿、CI 红」）：需要历史里的样本文件就固化成 `scripts/fixtures/` 下的夹具再从文件读；结构规则 `no-git-history-in-tests` 会拦 `git show` / `git log` / `git cat-file` 之类的写法。
 - 先减法后加法：能删或复用就不再叠兼容层；没有调用方的抽象直接删。
 - 不轻易加依赖：先看 Node 内置能力或现有脚本能否覆盖。
 - 跨模块改动在根目录 `decisions.tsv` 追加一行（列：`ts`、`phase`、`decision`、`why`、`evidence`、`result`），只追加不改写。

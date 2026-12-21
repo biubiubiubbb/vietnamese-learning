@@ -476,3 +476,16 @@ harness 报红能力验证（均为临时改动，已还原）：
 - 防回归：新增结构规则 `test-scripts-use-glob`（第 16 条）——扫描所有 `package.json` 的 `scripts` 里含 `--test` 的命令与 `scripts/verify.sh` 的 `node --test` 调用，只要位置参数不含通配符（`*` `?` `[`）就报红（目录写法会在 Node 24 挂掉）；反例测试先红 1 fail → 22/22 绿。
 - CI 改成版本矩阵：`.github/workflows/ci.yml` 的 verify job 改为 `strategy.matrix.node: [24, 26]`，job 名带 `verify (node ${{ matrix.node }})`，`fail-fast: false`（一个版本红了不取消另一个，便于对比）。两个 job 跑在不同 runner 上互不干扰；仓库内的 smoke 脚本都用 `freePort()` 取随机端口（`scripts/lib.mjs` 的 `server.listen(0)`、`smoke-web/smoke-pages/smoke-mobile-web` 的 sitePort），同一 job 内顺序执行也不抢端口。顺手修掉同文件里 `cancel-in-progress true` 漏冒号（原本不是合法键）。
 - 写入 AGENTS.md 的坑：test 脚本用显式 glob、不要传目录；改完必须在 Node 24 与 26 上各跑一次。
+
+## 20. 第十一轮：CI 浅克隆导致依赖 git 历史的测试失败
+
+- 现象：CI Run 50827214345，node 24 与 node 26 两个矩阵 job 在同一步失败：
+  `✖ mobile-api-uses-contracts 能抓出改造前的历史 content.ts`
+  `Error: Command failed: git -C ... show 7cc859b:apps/mobile-api/src/modules/content.ts`
+  `fatal: invalid object name '7cc859b'.`（status: 128）。
+- 根因：`actions/checkout@v4` 默认浅克隆（`fetch-depth: 1`），工作区里只有最新一个提交，`7cc859b` 这个历史对象根本不存在；本地 worktree 有完整历史，所以这项测试一直是绿的——**本地绿 ≠ CI 绿**，与第九轮 `node --test src` 同一类问题（测试依赖了 CI 环境不提供的条件）。
+- 全仓扫描：`grep -rn "git show|git log|git rev-parse|git cat-file" scripts/ apps/*/test packages/*/src apps/*/src` 全仓只有一处命中（就是这条测试）；再扫 scripts/、各 `package.json`、CI workflow 里的 `git` 字样，唯一的其它命中是 `scripts/control-viet.mjs` 里跳过目录名 `.git`。结论：除这一处外没有别的历史依赖。
+- 主修法：把「改造前那份 content.ts」固化成仓库夹具 `scripts/fixtures/legacy-mobile-api-content.ts`（内容就是 `7cc859b` 的原文，前面加 4 行来源说明：历史快照、故意保留本地重抄 DTO 与 `type Row = any`、为什么固定成文件、不是源码不要照着改），测试改为 `fs.readFileSync(path.join(ROOT, 'scripts/fixtures/legacy-mobile-api-content.ts'))` 读夹具，不再执行 git 命令。任何 clone 深度下都成立，也不受历史重写影响。
+- 防回归（把 CI 暴露的问题变成以后不会犯的检查）：新增结构规则 `no-git-history-in-tests`（第 17 条）——扫描 `scripts/`、`apps/`、`packages/` 下的 `.mjs/.js/.ts/.tsx`，出现 `git show` / `git log` / `git cat-file` / `git rev-list` / `git blame` / `git diff-tree` 即报红（规则定义文件 `scripts/check-structure.mjs` 与其测试文件自身除外，避免自指）。反例测试先红 1 fail → 23/23 绿。
+- `fetch-depth: 0` 的取舍：**不加**。扫完全仓确认没有别的历史依赖后，为了「将来也许要对比历史」让每次 CI 都拉全量历史不划算（克隆时间与带宽随历史增长）；将来真需要时按夹具方式补一份样本即可，规则也已经把这条路堵死成「必须固化成夹具」。
+- 验证：Node 26 与 Node 24 各跑一次完整 `bash scripts/verify.sh`，两版末行都是 `VERIFY PASSED`。

@@ -184,9 +184,7 @@ test('mobile-api-uses-contracts 拦截本地重抄契约类型与缺失的契约
 });
 
 test('mobile-api-uses-contracts 能抓出改造前的历史 content.ts', () => {
-  const oldSource = execFileSync('git', ['-C', ROOT, 'show', '7cc859b:apps/mobile-api/src/modules/content.ts'], {
-    encoding: 'utf8',
-  });
+  const oldSource = fs.readFileSync(path.join(ROOT, 'scripts/fixtures/legacy-mobile-api-content.ts'), 'utf8');
   withRepo({ 'apps/mobile-api/src/modules/content.ts': oldSource }, (dir) => {
     const violations = violationsOf(dir, 'mobile-api-uses-contracts');
     assert.ok(violations.length >= 5, `旧版 content.ts 应报出多处违例，实际 ${violations.length}`);
@@ -354,6 +352,17 @@ test('test-scripts-use-glob 拦截把目录传给 node --test 的写法', () => 
     const violations = violationsOf(dir, 'test-scripts-use-glob');
     assert.deepEqual(violations.map((item) => item.file).sort(), ['apps/mobile/package.json']);
     assert.match(violations[0].message, /glob/);
+  });
+});
+
+test('no-git-history-in-tests 拦截测试与脚本里依赖 git 历史对象的写法', () => {
+  withRepo({
+    'apps/api/test/x.test.mjs': "execFileSync('git', ['show', 'HEAD~1:apps/api/src/a.ts']);\n",
+    'scripts/some.mjs': "execFileSync('git', ['log', '--oneline']);\n",
+    'apps/api/src/ok.ts': 'export const a = 1;\n',
+  }, (dir) => {
+    const violations = violationsOf(dir, 'no-git-history-in-tests');
+    assert.deepEqual(violations.map((item) => item.file).sort(), ['apps/api/test/x.test.mjs', 'scripts/some.mjs']);
   });
 });
 
