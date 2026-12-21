@@ -344,6 +344,19 @@ test('web-practice-live-content 拦截练习链路重新引用静态内容常量
   });
 });
 
+test('test-scripts-use-glob 拦截把目录传给 node --test 的写法', () => {
+  withRepo({
+    'package.json': JSON.stringify({ name: 'root', scripts: { test: 'npm run test --workspaces --if-present' } }),
+    'apps/mobile/package.json': JSON.stringify({ name: '@viet/mobile', scripts: { test: 'node --test src' } }),
+    'apps/api/package.json': JSON.stringify({ name: '@viet/api', scripts: { test: 'node --import tsx --test "test/*.test.mjs"' } }),
+    'scripts/verify.sh': 'node --test scripts/*.test.mjs\n',
+  }, (dir) => {
+    const violations = violationsOf(dir, 'test-scripts-use-glob');
+    assert.deepEqual(violations.map((item) => item.file).sort(), ['apps/mobile/package.json']);
+    assert.match(violations[0].message, /glob/);
+  });
+});
+
 test('当前仓库通过全部结构规则', () => {
   const result = checkRepo(ROOT);
   assert.deepEqual(result.violations, []);

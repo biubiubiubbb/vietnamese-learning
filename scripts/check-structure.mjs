@@ -494,6 +494,60 @@ const RULES = [
     },
   },
   {
+    id: 'test-scripts-use-glob',
+    description: '各包 test 脚本必须传显式 glob（引号包住整串、由 Node 展开），不要传目录：Node 24 与 Node 26 行为不同',
+    check({ rootDir }) {
+      const violations = [];
+      const globChars = /[*?[\]]/;
+      const pkgFiles = [path.join(rootDir, 'package.json')];
+      for (const dir of ['apps', 'packages']) {
+        const base = path.join(rootDir, dir);
+        if (!fs.existsSync(base)) continue;
+        for (const entry of fs.readdirSync(base, { withFileTypes: true })) {
+          if (!entry.isDirectory()) continue;
+          const file = path.join(base, entry.name, 'package.json');
+          if (fs.existsSync(file)) pkgFiles.push(file);
+        }
+      }
+      const report = (rel, line, message) => violations.push({ rule: this.id, file: rel, line, message });
+      for (const file of pkgFiles) {
+        const rel = path.relative(rootDir, file).split(path.sep).join('/');
+        let pkg;
+        try {
+          pkg = JSON.parse(fs.readFileSync(file, 'utf8'));
+        } catch {
+          continue;
+        }
+        for (const [name, command] of Object.entries(pkg.scripts ?? {})) {
+          if (typeof command !== 'string' || !command.includes('--test')) continue;
+          const args = command.split(/\s+/).filter(Boolean);
+          const index = args.indexOf('--test');
+          if (index < 0) continue;
+          for (const raw of args.slice(index + 1)) {
+            const arg = raw.replace(/^['"]|['"]$/g, '');
+            if (!arg || arg.startsWith('-')) continue;
+            if (globChars.test(arg)) continue;
+            report(rel, 1, `test 脚本「${name}」必须传显式 glob（如 "src/**/*.test.mjs"），不要传目录「${arg}」：Node 24 会报 Cannot find module，Node 26 却能跑通`);
+          }
+        }
+      }
+      const verifyFile = path.join(rootDir, 'scripts/verify.sh');
+      if (fs.existsSync(verifyFile)) {
+        fs.readFileSync(verifyFile, 'utf8').split('\n').forEach((line, index) => {
+          const match = /node\s+(?:--import\s+\S+\s+)?--test\s+(.+)$/.exec(line.trim());
+          if (!match) return;
+          for (const raw of match[1].split(/\s+/)) {
+            const arg = raw.replace(/^['"]|['"]$/g, '');
+            if (!arg || arg.startsWith('-')) continue;
+            if (globChars.test(arg)) continue;
+            report('scripts/verify.sh', index + 1, `node --test 必须传显式 glob（如 "scripts/*.test.mjs"），不要传目录「${arg}」：Node 24 会报 Cannot find module，Node 26 却能跑通`);
+          }
+        });
+      }
+      return violations;
+    },
+  },
+  {
     id: 'feature-map-verification-entries',
     description: 'docs/feature-map/ 每个功能页必须有「验证入口」小节且其中引用的仓库路径真实存在；README.md 总入口必须存在',
     check({ rootDir }) {

@@ -19,7 +19,7 @@
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "test": "tsx --test src/*.test.ts src/server/*.test.ts"
+    "test": "tsx --test \"src/*.test.ts\" \"src/server/*.test.ts\""
   },
   "devDependencies": {
     "@types/node": "^22.10.0",

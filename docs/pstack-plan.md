@@ -461,3 +461,17 @@ harness 报红能力验证（均为临时改动，已还原）：
 - 选择与理由：
   - 练习链路不依赖 `hydrateContent()` 的全局状态，而是自带取数 hook 每次进入重新拉取——这样 SPA 内跳转也能拿到后台最新内容，且错误态/空态可区分，不会被全局兜底掩盖。
   - 不删除静态内容常量：`apps/api/src/seed.ts` 仍以它为种子，其他页面也仍依赖启动时 hydrate 的绑定；按主人要求「旧的静态常量在练习链路不再使用后删除或降级」——在练习链路已完全不再引用，并用结构规则钉死。
+
+## 19. 第九轮：CI 的 Node 版本口径与 `node --test` 目录写法
+
+- CI 事实：`.github/workflows/ci.yml` 用 `actions/setup-node@v4` + `node-version: 24`（Run 50822368670 日志：node v24.24.0、npm 11.21.3）；本机是 Node v26.13.0。`package.json` 的 `engines.node` 原为 `>=22.5`。
+- 真实失败：CI 的 verify 步骤在 `@viet/mobile` 的 test 步骤报错 `Error: Cannot find module '/home/runner/work/vietnamese-learning/vietnamese-learning/apps/mobile/src'`。根因不是「CI 没钉 Node 版本」，而是 `apps/mobile` 的 test 脚本用了目录形式 `node --test src`：Node 24 把位置参数当模块入口解析（报 Cannot find module），Node 26 才把目录当测试目录递归扫描。**本机 Node 26 跑绿掩盖了这个差异**，是第一次「证据说话」。
+- 修法（全仓统一，不只修一处）：
+  - `apps/mobile/package.json`：`node --test src` → `node --test "src/**/*.test.mjs"`（引号包住整串，由 Node 自己展开 glob；`node --test` 的 glob 展开在 Node 24 / 26 上行为一致）。
+  - 其它包的 test 脚本与 `scripts/verify.sh` 里的 `node --test scripts/*.test.mjs` 一并改成引号 glob，避免依赖 shell 展开（shell 与 Node 的展开规则不同）：`apps/api`、`apps/mobile-api`（`node --import tsx --test "test/*.test.mjs"`）、`apps/web`（`"src/lib/*.test.mjs"`）、`packages/mobile-contracts`（`tsx --test "src/*.test.ts"`）、`packages/shared`（`tsx --test "src/*.test.ts" "src/server/*.test.ts"`）。
+  - `engines.node`：`>=22.5` → `>=22.18.0`。理由：无标志的 TypeScript 类型擦除（移动端 `.mjs` 测试直接 import `.ts`）需要 Node >= 22.18，`node:sqlite` 解除实验标志需要 >= 22.13；CI 固定的 24 满足该下界，CI 版本与 engines 现在一致（CI 24 落在 `>=22.18.0` 区间内）。
+- 验证：
+  - 复现：`node24 --test src`（在 `apps/mobile`）→ `Error: Cannot find module '.../apps/mobile/src'`；改后 `node24 --test "src/**/*.test.mjs"` → 6/6 通过；Node 26 同一命令同样 6/6。
+  - 整链：`PATH=/tmp/node24/node_modules/node/bin:$PATH bash scripts/verify.sh`（node v24.24.0，等于 CI 版本）全绿，末行 `VERIFY PASSED`；Node 26 本机同样全绿。
+- 防回归：新增结构规则 `test-scripts-use-glob`（第 16 条）——扫描所有 `package.json` 的 `scripts` 里含 `--test` 的命令与 `scripts/verify.sh` 的 `node --test` 调用，只要位置参数不含通配符（`*` `?` `[`）就报红（目录写法会在 Node 24 挂掉）；反例测试先红 1 fail → 22/22 绿。
+- 写入 AGENTS.md 的坑：test 脚本用显式 glob、不要传目录；改完必须在 Node 24 与 26 上各跑一次。

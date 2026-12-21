@@ -13,7 +13,7 @@ npm run typecheck
 step "test"
 npm test
 if compgen -G "scripts/*.test.mjs" > /dev/null; then
-  node --test scripts/*.test.mjs
+  node --test "scripts/*.test.mjs"
 fi
 
 step "build"

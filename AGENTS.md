@@ -1,6 +1,6 @@
 # AGENTS.md
 
-面向中文母语者的越南语学习应用（河内音）。npm workspaces monorepo，Node >= 22.5。视觉规范见 `DESIGN.md`，改造方案与未决产品决策见 `docs/pstack-plan.md`。
+面向中文母语者的越南语学习应用（河内音）。npm workspaces monorepo，Node >= 22.18（CI 固定 Node 24；本机可用 24 / 26）。视觉规范见 `DESIGN.md`，改造方案与未决产品决策见 `docs/pstack-plan.md`。
 
 ## 目录
 
@@ -74,6 +74,7 @@
 - 升级旧数据库（仍是 `mobile_users` 等旧表）时先跑 `node scripts/migrate-accounts.mjs`（幂等，可重复执行），迁移后再用 `node scripts/check-db.mjs` 体检；脚本只在副本或目标库上按参数执行，不会自动改写源库。
 - `apps/mobile-api` 的 build 用 tsup 打包（`noExternal: ['@viet/shared']`），因为 `@viet/shared` 的 exports 指向 `.ts` 源，Node 无法在运行时直接加载。
 - 测试：api 与 mobile-api 用 `node --import tsx --test`，在测试内 spawn 真实服务；纯函数测试放在同目录 `*.test.mjs` / `*.test.ts`。
+- test 脚本一律传**显式 glob**（如 `node --test "src/**/*.test.mjs"`、`tsx --test "src/*.test.ts"`），引号包住整串让 Node 自己展开；**不要传目录**（如 `node --test src`）——Node 24 会把它当模块路径报 `Cannot find module '.../src'`，Node 26 却能跑通，本机跑绿会掩盖这个差异。仓库脚本要同时在 Node 24（CI）与 26（本机）成立，改完用 `PATH=<node24>/bin:$PATH bash scripts/verify.sh` 复跑一次；结构规则 `test-scripts-use-glob` 会拦回归。
 - 先减法后加法：能删或复用就不再叠兼容层；没有调用方的抽象直接删。
 - 不轻易加依赖：先看 Node 内置能力或现有脚本能否覆盖。
 - 跨模块改动在根目录 `decisions.tsv` 追加一行（列：`ts`、`phase`、`decision`、`why`、`evidence`、`result`），只追加不改写。
