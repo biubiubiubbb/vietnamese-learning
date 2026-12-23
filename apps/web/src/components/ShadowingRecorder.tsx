@@ -71,20 +71,18 @@ export default function ShadowingRecorder() {
 
   return (
     <section className="section">
-      <div className="section-head">
-        <h2>跟读录音</h2>
-      </div>
+      <div className="section-head"><span className="section-number">03 / 说</span><h2>跟读录音</h2></div>
 
-      <div className="card">
-        <div className="muted mb8" style={{ fontSize: 13, fontWeight: 700 }}>练习句子</div>
+      <div className="card shadowing-card">
         <div className="flex gap12 wrap mb16">
           <input
             value={text}
             onChange={(e) => setText(e.target.value)}
-            className="vi"
+            className="vi shadowing-input"
+            aria-label="跟读越南语句子"
             style={{ flex: '1 1 280px', padding: '10px 14px', border: 'var(--bd-thin)', borderRadius: 10, background: 'var(--paper)' }}
           />
-          <button type="button" className="btn btn-sm" onClick={() => { void speak(text, 0.78); }}>
+          <button type="button" className="btn btn-sm btn-teal" onClick={() => { void speak(text, 0.78); }}>
             ▶ 听原音
           </button>
         </div>
@@ -130,8 +128,6 @@ export default function ShadowingRecorder() {
             <audio controls src={audioUrl} style={{ width: '100%' }} />
           </div>
         )}
-
-        <p className="muted mt16" style={{ fontSize: 13 }}>录音只留在本页内存里，刷新即丢弃，不会上传。</p>
       </div>
     </section>
   );

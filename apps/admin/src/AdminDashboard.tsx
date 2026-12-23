@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import HanoiArt from './HanoiArt';
 import { api } from './api';
-import { AdminPage, Banner, Button, Card, Icon, Loading, useNotice } from './ui';
+import { AdminPage, Banner, Button, Card, ConfirmDialog, Icon, Loading, useNotice } from './ui';
 
 interface Overview {
   counts: {
@@ -34,6 +35,7 @@ export default function AdminDashboard() {
   const [data, setData] = useState<Overview | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [confirming, setConfirming] = useState(false);
   const notice = useNotice();
 
   const load = () => {
@@ -45,6 +47,7 @@ export default function AdminDashboard() {
   useEffect(load, []);
 
   const regenerateAll = async () => {
+    setConfirming(false);
     setBusy(true);
     try {
       const result = await api.post<{ texts: number; queued: number }>('/api/admin/audio/regenerate-all');
@@ -66,9 +69,9 @@ export default function AdminDashboard() {
     <AdminPage
       title="总览"
       actions={
-        <Button variant={missing > 0 ? 'primary' : 'default'} onClick={regenerateAll} loading={busy}>
+        <Button variant={missing > 0 ? 'primary' : 'default'} onClick={() => setConfirming(true)} loading={busy}>
           <Icon name="refresh" />
-          {busy ? '生成中…' : '补齐缺失音频'}
+          {busy ? '生成中…' : '重新生成音频'}
           {missing > 0 && <span className="admin-badge-count">{missing}</span>}
         </Button>
       }
@@ -101,9 +104,8 @@ export default function AdminDashboard() {
                       className={`admin-health-seg ${item.key}`}
                       style={{ width: `${(count / total) * 100}%` }}
                       title={`${item.label} ${count}（${pct}%）`}
-                    >
-                      {pct >= 7 ? count : ''}
-                    </Link>
+                      aria-hidden="true"
+                    />
                   );
                 })}
               </div>
@@ -119,8 +121,9 @@ export default function AdminDashboard() {
           )}
         </Card>
 
-        <Card>
+        <Card className="admin-quick-card">
           <h2>快捷入口</h2>
+          <HanoiArt className="admin-dashboard-art" />
           <div className="admin-tiles">
             <Link to="/admin/vocab" className="admin-tile">
               <span className="admin-tile-icon"><Icon name="letter" /></span>
@@ -150,6 +153,11 @@ export default function AdminDashboard() {
           </div>
         </Card>
       </div>
+      {confirming && (
+        <ConfirmDialog title="重新生成全部音频" confirmLabel="开始生成" tone="primary" onConfirm={() => { void regenerateAll(); }} onClose={() => setConfirming(false)} busy={busy}>
+          <p>将覆盖全部词条、句子、对话和发音示例的系统音频，不包含人声音频。</p>
+        </ConfirmDialog>
+      )}
     </AdminPage>
   );
 }

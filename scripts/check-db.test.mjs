@@ -6,6 +6,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createDbClient } from '@viet/shared/server/db';
+import { checkDatabase } from './check-db.mjs';
+import { SCHEMA_SOURCES, extractExecSql } from './lib-db-schema.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const SCRIPT = path.join(ROOT, 'scripts/check-db.mjs');
@@ -39,8 +41,8 @@ function createFixture(rows) {
   return { dir, dbPath };
 }
 
-function runCheck(dbPath, extraEnv = {}) {
-  return spawnSync(process.execPath, [SCRIPT, dbPath], {
+function runCheck(dbPath, extraEnv = {}, extraArgs = []) {
+  return spawnSync(process.execPath, [SCRIPT, dbPath, ...extraArgs], {
     cwd: ROOT,
     encoding: 'utf8',
     env: { ...process.env, ...extraEnv },
@@ -107,6 +109,93 @@ test('检查过程不改写数据库文件（含 --in-place 只读文件）', ()
     assert.equal(sha(dbPath), before, '--in-place 模式不应改写数据库');
   } finally {
     fs.chmodSync(dbPath, 0o644);
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('缺列的旧库在 CLI 端到端报红（复现 users 缺 display_name 的事故），补列后通过', () => {
+  // 真实事故：旧库 users 表没有 display_name，注册接口 500、登录全挂，
+  // 但 users 表 0 行 → 旧版 `node scripts/check-db.mjs`「非法 0」直接 PASSED。
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'viet-check-db-schema-'));
+  const dbPath = path.join(dir, 'app.db');
+  const db = createDbClient(dbPath);
+  // 用真实 schema 建满 16 张表，再把 display_name 列删掉，模拟旧库。
+  for (const rel of SCHEMA_SOURCES) db.exec(extractExecSql(ROOT, rel));
+  db.exec(`CREATE TABLE users_backup AS SELECT id, username, password_hash, status, created_at,
+    last_login_at, last_study_at, failed_attempts, locked_until FROM users;`);
+  db.exec('DROP TABLE users;');
+  db.exec('ALTER TABLE users_backup RENAME TO users;');
+  db.prepare('INSERT INTO units (id, level, sort_order, title, subtitle, deleted_at) VALUES (?, ?, ?, ?, ?, ?)')
+    .run('u1', 'A1', 1, '单元一', '', null);
+  db.close();
+  try {
+    const before = runCheck(dbPath);
+    assert.equal(before.status, 1, before.stdout + before.stderr);
+    assert.match(before.stdout, /\[表\] users\s+\[列\] \(结构\)/);
+    assert.match(before.stdout, /no such column: "?display_name"?/);
+    assert.match(before.stdout, /DB CHECK FAILED（结构问题 1 处）/);
+    assert.match(before.stdout, /migrate-accounts\.mjs/);
+    assert.doesNotMatch(before.stdout, /DB CHECK PASSED/);
+
+    // 补上 display_name 后同样的数据应当通过：结构是唯一的失败原因
+    const fixed = createDbClient(dbPath);
+    fixed.exec("ALTER TABLE users ADD COLUMN display_name TEXT NOT NULL DEFAULT ''");
+    fixed.close();
+    const after = runCheck(dbPath);
+    assert.equal(after.status, 0, after.stdout + after.stderr);
+    assert.match(after.stdout, /DB CHECK PASSED/);
+    assert.doesNotMatch(after.stdout, /缺少表/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('部分库（最小夹具）会列出缺少的表，但不会因此报红', () => {
+  const { dir, dbPath } = createFixture([
+    { table: 'units', id: 'u1', level: 'A1', sort_order: 1, title: '单元一', subtitle: '' },
+  ]);
+  try {
+    const logs = [];
+    const result = checkDatabase(dbPath, { log: (message) => logs.push(message) });
+    const stdout = logs.join('\n');
+    assert.equal(result.ok, true, stdout);
+    assert.equal(result.missingTables.length, 14);
+    assert.equal(result.missingTables.includes('users'), true);
+    assert.equal(result.missingTables.includes('units'), false);
+    assert.match(stdout, /缺少表 14 张/);
+    assert.match(stdout, /DB CHECK PASSED/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('--skip-schema-check 关闭结构校验，只逐行扫', () => {
+  const { dir, dbPath } = createFixture([
+    { table: 'units', id: 'u1', level: 'A1', sort_order: 1, title: '单元', subtitle: '' },
+  ]);
+  try {
+    const result = runCheck(dbPath, {}, ['--skip-schema-check']);
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+    assert.match(result.stdout, /DB CHECK PASSED/);
+    assert.doesNotMatch(result.stdout, /缺少表/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('源码 schema 新增列后，旧库（列已存在但缺新列）能被结构校验发现', () => {
+  // 防回归：缺列检查只看「库里有这张表」，不做表结构全等比对
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'viet-check-db-extra-col-'));
+  const dbPath = path.join(dir, 'app.db');
+  const db = createDbClient(dbPath);
+  for (const rel of SCHEMA_SOURCES) db.exec(extractExecSql(ROOT, rel));
+  db.exec('ALTER TABLE users ADD COLUMN legacy_note TEXT'); // 库里多出源码没有的列
+  db.close();
+  try {
+    const result = runCheck(dbPath);
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+    assert.match(result.stdout, /DB CHECK PASSED/);
+  } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });

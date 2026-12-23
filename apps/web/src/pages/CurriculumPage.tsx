@@ -3,47 +3,38 @@ import { UNITS, lessonById, unitProgress } from '../content/curriculum';
 import { useProgress } from '../components/ProgressContext';
 import ProgressBar from '../components/ProgressBar';
 import AdventureMap from '../components/AdventureMap';
+import Icon from '../components/Icons';
 
 export default function CurriculumPage() {
   const { state } = useProgress();
 
   return (
-    <div className="container" style={{ paddingTop: 36, paddingBottom: 60 }}>
-      <div className="flex spread wrap gap12 mb16">
-        <div>
-          <h1 style={{ fontSize: 34 }}>课程地图</h1>
-        </div>
-        <div className="flex gap8">
-          <span className="chip" style={{ background: 'var(--peach)' }}>● 进行中</span>
-          <span className="chip" style={{ background: 'var(--ok-bg)' }}>✓ 已完成</span>
-          <span className="chip">未解锁</span>
-        </div>
-      </div>
+    <div className="container curriculum-page">
+      <header className="page-intro">
+        <div><span className="eyebrow">HÀNH TRÌNH</span><h1>课程地图</h1></div>
+        <span className="chip curriculum-total">{UNITS.reduce((total, unit) => total + unit.lessonIds.length, 0)} 课</span>
+      </header>
 
       <AdventureMap />
 
-      <div className="section-head mt24">
-        <h2 style={{ fontSize: 22 }}>单元详情</h2>
-      </div>
-      <div className="stagger" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(250px, 1fr))', gap: 20 }}>
+      <div className="section-heading-row mt24"><h2>单元详情</h2><Icon name="map" size={25} /></div>
+      <div className="curriculum-unit-grid">
         {UNITS.map((u) => {
           const { done, total } = unitProgress(u, state.completedLessons);
           const pct = total ? (done / total) * 100 : 0;
           const firstTodo = u.lessonIds.find((id) => !state.completedLessons.includes(id)) ?? u.lessonIds[0];
           return (
-            <Link key={u.id} to={`/unit/${u.id}`} className="card" style={{ display: 'block' }}>
+            <Link key={u.id} to={`/unit/${u.id}`} className="card curriculum-unit">
               <div className="flex spread mb8">
                 <span className={`badge-num ${done === total ? 'done' : 'idle'}`} style={{ fontSize: 13, minWidth: 30, height: 30 }}>
-                  {String(u.order).padStart(2, '0')}
+                  {done === total ? <Icon name="check" size={17} /> : String(u.order).padStart(2, '0')}
                 </span>
-                <span className="chip chip-sky" style={{ fontSize: 12 }}>{u.level}</span>
+                <span className="chip chip-sky">{u.level}</span>
               </div>
               <div style={{ fontWeight: 800, fontSize: 17, marginBottom: 4 }}>{u.title}</div>
-              <div className="muted" style={{ fontSize: 13, marginBottom: 12 }}>{u.subtitle}</div>
-              <ProgressBar value={pct} height={10} />
-              <div className="muted mt8" style={{ fontSize: 12 }}>
-                {done}/{total} 课 · 下一课：{lessonById.get(firstTodo)?.title}
-              </div>
+              <div className="muted curriculum-unit-subtitle">{u.subtitle}</div>
+              <ProgressBar value={pct} height={8} />
+              <div className="curriculum-unit-footer"><span>{done}/{total} 课</span><span>{lessonById.get(firstTodo)?.title}<Icon name="arrow" size={16} /></span></div>
             </Link>
           );
         })}

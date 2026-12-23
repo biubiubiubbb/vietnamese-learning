@@ -309,9 +309,6 @@ export default function AdminCustomerDetail() {
             </div>
           ))}
         </div>
-        <p className="muted" style={{ fontSize: 12, marginTop: 10 }}>
-          间隔复习：答对进入下一盒（1、2、4、7、15 天），答错回到第 1 盒。管理员只能查看，不能修改客户学习记录。
-        </p>
       </Card>
 
       {statusModal && (

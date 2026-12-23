@@ -24,7 +24,8 @@
 
 ## 验证入口
 
-- 自动验证：有（登录、总览、回收站恢复接口与登录页渲染有自动验证；各编辑器表单的 UI 交互无自动断言）。
+- 自动验证：有（真实登录、九项导航、总览、词条编辑弹窗、手机导航、回收站恢复接口与登录页渲染均有自动验证）。
+- `node scripts/smoke-admin.mjs` — 独立临时数据库 + 无头 Chrome：真实管理员登录、总览与全部导航、词条编辑弹窗 Esc/焦点、全量音频生成确认、390px 抽屉导航与表格滚动；不改写本地真实库。
 - `node scripts/smoke-runtime.mjs` — 断言「管理员登录与后台总览」：`POST /api/auth/login` 返回 200 并下发 Cookie，`GET /api/admin/overview` 的单元/课程计数与内容一致且 `audio.ready > 0`。
 - `node scripts/smoke-web.mjs` — 断言「admin 登录页真实渲染」：无头 Chrome 访问 `/#/admin/login` 渲染出登录表单。
 - `npm test -w @viet/api` — `test/trash-restore.test.mjs` 覆盖后台写入校验、软删除与回收站恢复；`test/rows.test.mjs` 覆盖后台登录。

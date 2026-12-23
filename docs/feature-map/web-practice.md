@@ -15,9 +15,9 @@ Web 练习中心 `/practice`：五种题型（听词选义、听句选中文、�
 
 ## 用户路径
 
-1. 登录后从首页「听写练习」卡片或 `/practice` 进入练习页。
+1. 登录后从首页练习 dock 或导航进入 `/practice`。
 2. 选择题型（如「听写句子」），点开始。
-3. 播放音频，选择题点选项、填空题输入越南语后提交。
+3. 选择题点选即判分，无需再点提交；填空题输入越南语后提交。判分后不自动跳题，可重听/查看正确答案再主动下一题。
 4. 看到对错反馈与正确答案，走完全部题目后出现「本组得分 X / N」与「去复习 →」。
 
 ## 验证入口
@@ -26,9 +26,10 @@ Web 练习中心 `/practice`：五种题型（听词选义、听句选中文、�
 - `npm test -w @viet/shared` — `packages/shared/src/quiz.test.ts` 覆盖 `stripTones` 的声调/附加符号/đ 处理、`normalizeAnswer` 的大小写与空白/标点归一、`checkFill` 的 accept 备选、`checkAnswer` 在 `exact` 与 `toneless` 两种模式下的对错判定（多音节、全拼无声调、部分正确、多词、首尾标点）。
 - `npm test -w @viet/web` — `apps/web/src/lib/liveContent.test.mjs` 覆盖实时取数层：接口 500 抛错（不回退静态内容）、响应结构非法抛错、合法内容解析与空态判定、按课次筛选句子 / 所属单元 / 下一课。
 - `node scripts/smoke-pages.mjs live-content` — 无头 Chrome + 真实 api + 直接改临时库内容：后台改句子后从首页经 SPA 跳转进课次练习页（不刷新整页）出现新句子并作答；裁剪词表为唯一新词后 `/practice` 只出该词且判对（证明题目来自接口数据）；清空词句后显示「题库还是空的」；停掉 api 后显示「练习题加载失败」+「重试」且无题目。
-- `node scripts/smoke-pages.mjs practice` — 无头 Chrome 逐个题型走一遍：`listen-word`、`listen-sentence`、`dictation`、`untoned`、`translate` 都答题并提交，断言对错反馈文案（`✓ 答对了` / `✗ 再听一遍试试`）、答错时展示 `正确答案：`、结束页 `本组得分 X / N` 与答对次数一致、`去复习` 入口存在；`untoned` 题型输入去掉声调的文本必须判对。
+- `node scripts/smoke-pages.mjs practice` — 无头 Chrome 逐个题型走一遍：`listen-word`、`listen-sentence`、`dictation`、`untoned`、`translate` 都答题，选择题点选即判分、填空题提交，断言对错反馈文案（`✓ 答对了` / `✗ 再听一遍试试`）、答错时展示 `正确答案：`、结束页 `本组得分 X / N` 与答对次数一致、`去复习` 入口存在；`untoned` 题型输入去掉声调的文本必须判对。
 - `node scripts/smoke-runtime.mjs` — 断言「客户账号注册 / 登录态 / 进度写入与读取」：覆盖练习结果写入的 `progress/lesson`、`progress/score` 与读回。
-- `node scripts/smoke-web.mjs` — 首页真实渲染断言（首页「今日任务」里的听写练习入口）。
+- `node scripts/smoke-web.mjs` — 首页真实渲染断言（复习入口与六调琴键）。
+- `node scripts/smoke-pages.mjs responsive` — 390px 练习页无横向溢出，手机导航/翻译浮球与更多菜单可用。
 - `bash scripts/verify.sh` — 完整验证入口（包含以上全部）。
 
 ## 坑

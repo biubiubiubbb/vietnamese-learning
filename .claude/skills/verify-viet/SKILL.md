@@ -67,6 +67,7 @@ bash scripts/verify.sh
 ## 查数据库
 
 - `node scripts/check-db.mjs [数据库路径]`：只读扫描，逐表输出行数、非法行清单，结论 `DB CHECK PASSED` / `DB CHECK FAILED`，退出码 0 / 1（路径非法退 2）。
+- 默认先做**结构校验**：用源码建表 SQL 推导每张表的必需列，对真实库逐表 SELECT 这些列——旧库缺列（例如 `users.display_name`）即使该表 0 行也会报 `DB CHECK FAILED（结构问题 N 处）` 并退出 1；缺列是致命项，缺表只列出并跳过（允许部分库）。`--skip-schema-check` 可退回只逐行扫。
 - 默认先复制数据库（含 `-wal`/`-shm`）到临时副本再打开，不改源库；`--in-place` 直接只读打开原库；也可用 `VIET_DB_PATH` 指定路径。
 - `node scripts/control-viet.mjs db` 是同一脚本的代理，参数会透传。
 - 结论写进 `docs/pstack-plan.md` 与 `decisions.tsv`；不要用写库工具去「修」脏行，先定位写入边界。
@@ -85,6 +86,7 @@ bash scripts/verify.sh
 | smoke-web 找不到 Chrome | `echo $CHROME_BIN` / 设 `CHROME_BIN` | 无头 Chrome 路径可显式指定 |
 | 页面/接口数据不对但代码看着没错 | `node scripts/check-db.mjs` | 查真实库非法行，先排除脏数据 |
 | 接口返回 500 且日志是 RowParseError | `node scripts/check-db.mjs` | 行解析严格校验字段/枚举/JSON，不回退 |
+| 接口 500 且日志是 `no such column` / 注册或登录全挂 | `node scripts/check-db.mjs` | 旧库缺列，结构校验会直接点名缺哪张表的哪列；补列走 `migrate-accounts.mjs`（先在副本演练） |
 | mobile-api 起不来或 502 | `node scripts/control-viet.mjs status`；检查 `JWT_SECRET` | 生产缺 `JWT_SECRET` 会直接退出；先起 api 再起 mobile-api |
 | admin 登录 401 | `node scripts/preflight.mjs` | `ADMIN_PASSWORD` 只在首次建账号生效，默认弱密码仅限开发 |
 | 改完结构检查报红 | `node scripts/check-structure.mjs` | 按报错文件的规则名修，不要加压制注释 |

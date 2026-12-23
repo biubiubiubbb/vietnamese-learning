@@ -6,7 +6,7 @@
 
 ## 子功能
 
-- Web 客户账号：`/login`、`/register` 页面；接口 `POST /api/account/register`、`POST /api/account/login`、`POST /api/account/logout`、`GET /api/account/me`（Cookie `user_session`）。
+- Web 客户账号：`/login`、`/register` 使用独立中越入场页（`apps/web/src/components/AccountForm.tsx`、`apps/web/src/styles/auth.css`），手机无站点底栏、16px 输入字号、密码显隐；接口 `POST /api/account/register`、`POST /api/account/login`、`POST /api/account/logout`、`GET /api/account/me`（Cookie `user_session`）。
 - 管理员账号：`POST /api/auth/login`、`POST /api/auth/logout`、`GET /api/auth/me`（Cookie `admin_session`）。
 - 移动端会话：`apps/mobile/app/(auth)/login.tsx`、`register.tsx`；接口 `POST /api/v1/auth/register`、`login`、`refresh`、`logout`、`GET /api/v1/auth/me`；与 Web 用同一张 `users` 表（`user_sessions` 存 Web 会话，`user_refresh_tokens` 存移动端 refresh token）。
 - 账号与进度合并：账号表 `users`，进度表 `user_lesson_completions`、`user_scores`、`user_cards`；旧的 `mobile_users` / `mobile_*` 表已废弃，升级旧库用 `node scripts/migrate-accounts.mjs`。
@@ -22,7 +22,7 @@
 ## 验证入口
 
 - 自动验证：有。
-- `node scripts/smoke-runtime.mjs` — 断言「客户账号注册 / 登录态 / 进度写入与读取」：注册 201 并下发 `user_session` Cookie，`GET /api/account/me` 返回用户名。
+- `node scripts/smoke-pages.mjs account` — 320 / 390 / 402 / 430px 登录与注册无横向溢出、无站点导航，六调可试听且音频字节可访问；真实表单校验、密码显隐、注册 Cookie、登录错误重试与安全重定向。- `node scripts/smoke-runtime.mjs` — 断言「客户账号注册 / 登录态 / 进度写入与读取」：注册 201 并下发 `user_session` Cookie，`GET /api/account/me` 返回用户名。
 - `node scripts/smoke-runtime.mjs` — 断言「POST /api/v1/auth/register 返回会话」与「refresh token 轮换并拦截复用」（旧 refresh token 复用返回 401 `token_reused`）。
 - `node scripts/smoke-runtime.mjs` — 断言「同一账号在 web 与 mobile-api 互通」：Web 注册的账号可在移动端登录，两端读写的是同一份进度（已完成课次与复习卡片），移动端登出后旧 refresh token 刷新失败。
 - `node scripts/migrate-accounts.mjs` — 幂等迁移旧库：合并 `mobile_users` 等旧表到统一表并删除旧表，重复运行结果一致（`node --test scripts/migrate-accounts.test.mjs` 覆盖）。

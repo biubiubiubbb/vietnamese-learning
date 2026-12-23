@@ -77,10 +77,7 @@ export default function AdminPronunciation() {
   };
 
   return (
-    <AdminPage
-      title="发音中心"
-      subtitle="按板块编辑，所有板块随保存条一次性提交。"
-    >
+    <AdminPage title="发音中心">
       {notice.notice && <Banner tone={notice.notice.tone}>{notice.notice.text}</Banner>}
       {loading ? <Loading /> : data && (
         <>
@@ -116,7 +113,7 @@ export default function AdminPronunciation() {
               <StatusDot tone={dirty ? 'danger' : 'green'} label={dirty ? '有未保存修改' : '已保存'} />
               {dirty ? '有未保存修改' : '已保存'}
             </span>
-            <Button variant="primary" onClick={save} loading={saving} disabled={!dirty}>保存全部板块</Button>
+            <Button variant="primary" onClick={save} loading={saving} disabled={!dirty}>保存修改</Button>
           </div>
         </>
       )}

@@ -23,7 +23,7 @@ step "preflight (dev mode)"
 node scripts/preflight.mjs --mode=dev
 
 if [ -n "${VIET_DB_PATH:-}" ] || [ -f apps/api/data/app.db ]; then
-  step "database check (read-only)"
+  step "database check (read-only + schema)"
   node scripts/check-db.mjs
 fi
 
@@ -47,6 +47,9 @@ node scripts/smoke-runtime.mjs
 
 step "web smoke (built site + headless Chrome)"
 node scripts/smoke-web.mjs
+
+step "admin smoke (real login + editor + mobile navigation)"
+node scripts/smoke-admin.mjs
 
 if [ -f scripts/smoke-pages.mjs ]; then
   step "page smoke (interactive pages + headless Chrome)"

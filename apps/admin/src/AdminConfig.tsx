@@ -181,7 +181,7 @@ export default function AdminConfig() {
 
           <Card>
             <h2 style={{ fontSize: 15, marginTop: 0 }}>客户登录有效期</h2>
-            <Field label="保持登录天数" hint="对新登录生效，已登录会话保留原有效期。">
+            <Field label="保持登录天数">
               <div className="flex gap12 wrap" style={{ alignItems: 'center' }}>
                 <div className="admin-stepper">
                   <IconButton icon="chevron-left" label="减少一天" disabled={Number(sessionDays) <= 1} onClick={() => bump(-1)} />
@@ -209,7 +209,7 @@ export default function AdminConfig() {
           </Card>
 
           <Card>
-            <h2 style={{ fontSize: 15, marginTop: 0 }}>前台背景图</h2>
+            <h2 style={{ fontSize: 15, marginTop: 0 }}>学习端背景</h2>
             <input
               ref={fileRef}
               type="file"

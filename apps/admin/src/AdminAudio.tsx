@@ -445,7 +445,7 @@ export default function AdminAudio() {
   return (
     <AdminPage
       title="音频管理"
-      actions={<Button onClick={regenerateAll} disabled={busy}>{busy ? '提交中…' : '补齐缺失音频'}</Button>}
+      actions={<Button onClick={regenerateAll} disabled={busy}>{busy ? '提交中…' : '重新生成音频'}</Button>}
     >
       {notice.notice && <Banner tone={notice.notice.tone}>{notice.notice.text}</Banner>}
       {error && <Banner tone="err">{error}</Banner>}

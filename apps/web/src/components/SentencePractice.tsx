@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { checkFill, normalizeAnswer } from '@viet/shared/quiz';
 import { CHUNK_ROLE_COLOR, type Sentence, type SentenceExercise } from '../content/types';
+import Icon from './Icons';
 
 type BlankEx = Extract<SentenceExercise, { type: 'blank' }>;
 type OrderEx = Extract<SentenceExercise, { type: 'order' }>;
@@ -94,30 +95,41 @@ function OrderExercise({ ex, sentence, onResult }: { ex: OrderEx; sentence: Sent
   const correctVi = ex.answer.map((i) => sentence.chunks[i].vi).join(' ');
   const pickedVi = picked.map((i) => sentence.chunks[i].vi).join(' ');
   const ok = submitted && normalizeAnswer(pickedVi) === normalizeAnswer(correctVi);
-  const submit = () => {
-    setSubmitted(true);
-    onResult(normalizeAnswer(pickedVi) === normalizeAnswer(correctVi));
+  const chooseChunk = (i: number) => {
+    if (picked.length >= sentence.chunks.length) return;
+    const next = [...picked, i];
+    setPicked(next);
+    if (next.length === sentence.chunks.length) {
+      const answer = next.map((index) => sentence.chunks[index].vi).join(' ');
+      setSubmitted(true);
+      onResult(normalizeAnswer(answer) === normalizeAnswer(correctVi));
+    }
   };
 
   return (
     <ExerciseShell type="词序" ok={ok} submitted={submitted} explain={ex.explain}>
-      <div className="muted mb8" style={{ fontSize: 13 }}>{sentence.zh}</div>
-      <div className="order-bank answer mb12">
-        {picked.length === 0 && <span className="muted" style={{ fontSize: 13 }}>点击下方词块，按越南语语序排列</span>}
-        {picked.map((i, pos) => (
-          <button
-            key={`${i}-${pos}`}
-            type="button"
-            className="sentence-chunk"
-            style={{
-              borderBottomColor: submitted && ex.answer[pos] !== i ? 'var(--err)' : CHUNK_ROLE_COLOR[sentence.chunks[i].role],
-            }}
-            disabled={submitted}
-            onClick={() => setPicked(picked.filter((_, p) => p !== pos))}
-          >
-            {sentence.chunks[i].vi}
-          </button>
-        ))}
+      <div className="mb12" style={{ fontSize: 16, fontWeight: 700 }}>{sentence.zh}</div>
+      <div className="order-bank answer mb12" aria-label="排列越南语句子">
+        {sentence.chunks.map((_, pos) => {
+          const i = picked[pos];
+          return i === undefined ? (
+            <span key={`empty-${pos}`} className="sentence-slot" aria-label={`第 ${pos + 1} 个词块`} />
+          ) : (
+            <button
+              key={`${i}-${pos}`}
+              type="button"
+              className="sentence-chunk"
+              aria-label={`移除 ${sentence.chunks[i].vi}`}
+              style={{
+                borderBottomColor: submitted && ex.answer[pos] !== i ? 'var(--err)' : CHUNK_ROLE_COLOR[sentence.chunks[i].role],
+              }}
+              disabled={submitted}
+              onClick={() => setPicked(picked.filter((_, p) => p !== pos))}
+            >
+              {sentence.chunks[i].vi}
+            </button>
+          );
+        })}
       </div>
       <div className="order-bank mb12">
         {shuffled.filter((i) => !picked.includes(i)).map((i) => (
@@ -127,18 +139,16 @@ function OrderExercise({ ex, sentence, onResult }: { ex: OrderEx; sentence: Sent
             className="sentence-chunk"
             style={{ borderBottomColor: CHUNK_ROLE_COLOR[sentence.chunks[i].role] }}
             disabled={submitted}
-            onClick={() => setPicked([...picked, i])}
+            onClick={() => chooseChunk(i)}
           >
             {sentence.chunks[i].vi}
           </button>
         ))}
-        {picked.length === sentence.chunks.length && <span className="muted" style={{ fontSize: 13 }}>词块已用完，点上方词块可移除</span>}
       </div>
-      {!submitted ? (
-        <button type="button" className="btn btn-primary btn-sm" disabled={picked.length === 0} onClick={submit}>提交</button>
-      ) : (
-        !ok && <p className="muted" style={{ fontSize: 13 }}>正确语序：{correctVi}</p>
+      {!submitted && picked.length > 0 && (
+        <button type="button" className="btn btn-sm" onClick={() => setPicked([])}><Icon name="back" size={15} /> 清空</button>
       )}
+      {submitted && !ok && <p className="muted" style={{ fontSize: 14 }}>正确语序：{correctVi}</p>}
     </ExerciseShell>
   );
 }
@@ -156,7 +166,6 @@ function TranslateExercise({ ex, sentence, onResult }: { ex: TranslateEx; senten
   return (
     <ExerciseShell type="中译越" ok={ok} submitted={submitted} explain={ex.explain}>
       <div className="mb8" style={{ fontSize: 16, fontWeight: 700 }}>{sentence.zh}</div>
-      <div className="muted mb12" style={{ fontSize: 13 }}>把这句话写成越南语</div>
       <div className="flex gap12 wrap mb12">
         <input
           value={value}

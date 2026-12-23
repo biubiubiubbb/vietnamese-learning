@@ -106,7 +106,6 @@ export default function AdminTrash() {
   return (
     <AdminPage
       title="回收站"
-      subtitle={total > 0 ? `共 ${total} 项已删除内容，恢复前会检查 ID 是否已被占用。` : '删除的内容会先进入这里，可随时恢复。'}
     >
       {notice.notice && <Banner tone={notice.notice.tone}>{notice.notice.text}</Banner>}
 

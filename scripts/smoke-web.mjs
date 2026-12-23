@@ -65,7 +65,9 @@ async function main() {
     const webText = visibleText(webDom);
     assert.ok(!webText.includes('正在加载学习内容'), `web 首页卡在加载态：${webText.slice(0, 200)}`);
     assert.ok(webText.includes('越语学堂'), 'web 首页未渲染品牌标题');
-    assert.ok(webText.includes('今日复习'), 'web 首页未渲染今日复习区');
+    assert.ok(webDom.includes('class="guest-dock'), 'web 访客首页应展示第一课入口');
+    assert.ok(webDom.includes('href="/review"'), 'web 首页未渲染复习入口');
+    assert.ok(webDom.includes('class="tone-key'), 'web 首页未渲染六声调试听');
     assert.ok(webText.includes(firstUnitTitle), `web 首页未渲染来自 API 的单元标题「${firstUnitTitle}」`);
     assert.ok(webText.includes(firstLessonTitle), `web 首页未渲染来自 API 的课次标题「${firstLessonTitle}」`);
     console.log(`  ok  web 首页真实渲染（live API 内容：${firstUnitTitle} / ${firstLessonTitle}）`);

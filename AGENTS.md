@@ -20,7 +20,7 @@
 2. `npm test` 与 `node --test scripts/*.test.mjs`
 3. `npm run build`（api、web、admin、mobile-api）
 4. `node scripts/preflight.mjs --mode=dev`：开发模式轻量部署前置检查（生产变量缺失只提示；显式非法值仍失败）
-5. `node scripts/check-db.mjs`：设置了 `VIET_DB_PATH` 或存在 `apps/api/data/app.db` 时只读体检数据库
+5. `node scripts/check-db.mjs`：设置了 `VIET_DB_PATH` 或存在 `apps/api/data/app.db` 时只读体检数据库（含真实库缺列的结构校验）
 6. `node scripts/check-structure.mjs`
 7. `node scripts/check-db-schema.mjs`：临时库重建 schema 并比对 `packages/shared/src/server/db-schema.ts`，改了表结构没重新生成就报红
 8. `node scripts/feature-map-coverage.mjs`：输出功能地图自动验证覆盖率（有可执行验证入口的功能页数）
@@ -36,7 +36,7 @@
 ## 部署前检查
 
 - `node scripts/preflight.mjs`：按生产标准检查 `JWT_SECRET`（必须存在且不是 `mobile-dev-secret`）、`ADMIN_PASSWORD`（未设置会明确报弱默认 `admin123`）、`CORS_ORIGINS`（未设置会列出默认只放行的本机来源）、`MOBILE_*_LIMIT_PER_HOUR`（必须为正整数）、数据库文件与构建产物。逐项输出 `[PASS]` / `[FAIL]` / `[WARN]`，最后一行 `PREFLIGHT PASSED` 或 `PREFLIGHT FAILED`，有 FAIL 时退出码非 0。
-- `node scripts/check-db.mjs [数据库路径]`（也可用 `VIET_DB_PATH`）：只读扫描真实数据库，用 `rows.ts` 解析器逐表输出行数与非法行，结论 `DB CHECK PASSED` / `DB CHECK FAILED`。默认先复制数据库（含 `-wal`/`-shm`）到临时副本再以 `readOnly` 打开，不改写源库；`--in-place` 直接以只读打开原库。部署前必须对目标库跑一次。
+- `node scripts/check-db.mjs [数据库路径]`（也可用 `VIET_DB_PATH`）：只读扫描真实数据库，先用源码建表 SQL 推导必需列做结构校验（旧库缺列即使该表 0 行也报 `DB CHECK FAILED（结构问题 N 处）`，缺表只列出并跳过），再用 `rows.ts` 解析器逐表输出行数与非法行，结论 `DB CHECK PASSED` / `DB CHECK FAILED`。默认先复制数据库（含 `-wal`/`-shm`）到临时副本再以 `readOnly` 打开，不改写源库；`--in-place` 直接以只读打开原库；`--skip-schema-check` 只逐行扫。部署前必须对目标库跑一次。
 
 ## 硬约束（由 scripts/check-structure.mjs 检查）
 

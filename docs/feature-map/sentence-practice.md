@@ -6,7 +6,7 @@
 
 ## 子功能
 
-- 课次练习页 `/lesson/:lessonId/practice`：句子练习（挖空 / 词序 / 中译越）与课文练习（选择 / 填空）两段，答完展示「得分 X / N」与「完成本课，盖章打卡」。
+- 词序练习使用可点击空槽，最后一个词块填入即反馈；课文选择与练习中心一样点选即反馈。
 - 内容数据源（实时）：课次练习页经 `apps/web/src/lib/useLiveContent.ts` 每次进入实时请求 `GET /api/content`，取课次、所属单元、下一课与句子/课文练习；`apps/web/src/components/SentencePractice.tsx` 改为由页面传入 `sentences`，不再读静态内容。加载中显示「正在加载练习题…」，接口失败显示「练习题加载失败」+ 错误文案 + 「重试」，不回退静态常量。
 - 句子区 `apps/web/src/components/SentenceSection.tsx`：展示句子并可展开分块（role / vi / zh）。
 - 影子跟读 `apps/web/src/components/ShadowingRecorder.tsx`：位于发音页 `/pronunciation`，可听原音、录音回放；无麦克风或权限被拒时给出降级提示。
@@ -16,7 +16,7 @@
 ## 用户路径
 
 1. 从 `/lesson/:lessonId` 点「开始练习」进入练习页（需登录）。
-2. 句子练习与课文练习题目一次全部渲染：输入答案或点选词块/选项后点「提交」。
+2. 点选项或词序词块即时反馈；词序填满即完成，已选词块可移除。填空与中译越输入后点「提交」。
 3. 每题提交后立刻看到「✓ 答对了」或「✗ 再想想 / 正确答案」反馈。
 4. 课文练习全部作答后出现「得分 X / N」与「完成本课，盖章打卡」，点完成写入进度并显示「已完成 ✓」。
 5. 到 `/pronunciation` 的「跟读录音」区块试听原音、点「● 开始录音」；麦克风不可用时显示降级提示。
@@ -25,13 +25,13 @@
 
 - 自动验证：有。
 - `node scripts/smoke-pages.mjs lesson-practice` — 无头 Chrome 对首课 `/lesson/:lessonId/practice` 断言：
-  - 页面标题「练习 · 课次标题」、题目总数「本课共 N 题」渲染；
+  - 页面标题「练习 · 课次标题」、题目总数「共 N 题」渲染；
   - 逐题作答（填空输入乱填、词序题依次点选词块、选择题点选项）后每张卡片都出现对错反馈（`✓ 答对了` / `✗ 再想想` / `✗ 正确答案：`），填空题判错时展示 `正确答案：` 或 `参考答案：`，且乱填至少出现一次判错反馈；
   - 全部答完出现 `得分 X / N` 与「完成本课，盖章打卡」按钮；点击后出现 `已完成 ✓` 且 `/api/account/progress` 的 `completedLessons` 包含该课次；
   - 影子跟读：访问 `/pronunciation` 点「开始录音」，断言出现麦克风权限/设备降级提示（`麦克风权限被拒绝` / `没有找到可用的麦克风` / `没能打开麦克风` / `当前浏览器不支持录音`）。
 - `node scripts/smoke-pages.mjs live-content` — 断言后台改掉句子内容后从首页经 SPA 跳转进课次练习页（不刷新整页）就能看到并作答新句子；题库为空显示空态、接口不可用显示错误提示与重试。
 - `node scripts/smoke-runtime.mjs` — 断言「GET /api/content 返回完整且引用自洽的内容」：每条句子都能找到所属课次；断言「客户账号注册 / 登录态 / 进度写入与读取」覆盖 `progress/lesson` 写入。
-- `node scripts/smoke-web.mjs` — 首页真实渲染断言（今日任务中的练习入口）。
+- `node scripts/smoke-web.mjs` — 首页真实渲染断言（复习入口与六调琴键）。
 - `npm test -w @viet/api` — 含 `trash-restore.test.mjs`，覆盖句子写入接口的校验与恢复。
 - `npm test -w @viet/shared` — `packages/shared/src/quiz.test.ts` 覆盖 `checkFill` / `checkAnswer` 判分边界（句子练习的挖空与中译越都用 `checkFill`）。
 - `bash scripts/verify.sh` — 完整验证入口。

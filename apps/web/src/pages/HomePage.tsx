@@ -1,141 +1,109 @@
 import { Link } from 'react-router-dom';
-import { UNITS, LESSONS, unitProgress } from '../content/curriculum';
+import { UNITS, LESSONS, unitProgress, lessonById } from '../content/curriculum';
 import { VOCAB_IDS } from '../content/vocab';
-import { SENTENCE_IDS } from '../content/sentences';
-import { TONES } from '../content/pronunciation';
+import { useAuth } from '../components/AuthContext';
 import { useProgress } from '../components/ProgressContext';
-import { dueCards, dueSentences } from '../lib/progress';
-import { selectCurrentUnit } from '../lib/homeView';
+import { dueCards } from '../lib/progress';
+import { getGreeting, getHomeView } from '../lib/homeView';
 import ProgressBar from '../components/ProgressBar';
+import HanoiIllustration from '../components/HanoiIllustration';
+import ToneInstrument from '../components/ToneInstrument';
+import Icon from '../components/Icons';
 
 export default function HomePage() {
+  const { user } = useAuth();
   const { state } = useProgress();
-  const nextLesson = LESSONS.find((l) => !state.completedLessons.includes(l.id)) ?? LESSONS[0];
-  if (!nextLesson) {
-    return (
-      <div className="container" style={{ paddingTop: 44, paddingBottom: 60 }}>
-        <div className="card" style={{ textAlign: 'center', padding: 48 }}>
-          <strong style={{ fontSize: 18 }}>还没有课程</strong>
-          <p className="muted mt8">请先在后台创建单元与课程。</p>
-        </div>
-      </div>
-    );
+  const view = getHomeView(state, user, LESSONS.map((lesson) => lesson.id));
+  const greeting = getGreeting(new Date().getHours());
+  const due = Math.min(dueCards(state, VOCAB_IDS).length, 20);
+  if (!view.nextLessonId) {
+    return <div className="container home-page"><div className="empty-state"><Icon name="book" size={32} /><strong>课程正在准备中</strong><Link to="/pronunciation" className="btn btn-primary">先去试试发音 <Icon name="arrow" /></Link></div></div>;
   }
-  const doneCount = state.completedLessons.length;
-  const dueWord = Math.min(dueCards(state, VOCAB_IDS).length, 20);
-  const dueSentence = Math.min(dueSentences(state, SENTENCE_IDS).length, 20);
-  const currentUnit = selectCurrentUnit(UNITS, nextLesson.id);
-  const unitStat = currentUnit ? unitProgress(currentUnit, state.completedLessons) : { done: 0, total: 0 };
-  const unitPct = unitStat.total ? (unitStat.done / unitStat.total) * 100 : 0;
+  const currentLesson = lessonById.get(view.nextLessonId);
+  const currentUnit = UNITS.find((u) => u.lessonIds.includes(view.nextLessonId as string));
+  const progress = currentUnit ? unitProgress(currentUnit, state.completedLessons) : { done: 0, total: 0 };
+  const hasProgress = state.completedLessons.length > 0;
+  const target = user ? `/lesson/${view.nextLessonId}` : '/register?next=%2F';
 
   return (
-    <div className="container" style={{ paddingTop: 44, paddingBottom: 60 }}>
-      {/* Hero */}
-      <section className="section" style={{ display: 'flex', gap: 36, alignItems: 'flex-start', flexWrap: 'wrap' }}>
-        <div style={{ flex: '1 1 460px' }}>
-          <span className="chip chip-teal mb16">面向中文母语者 · 河内音</span>
-          <h1 style={{ marginBottom: 28 }}>
-            学越南语，<br />从「六个声调」开始
-          </h1>
-          <div className="flex gap12 wrap">
-            <Link to={`/lesson/${nextLesson.id}`} className="btn btn-primary" style={{ fontSize: 17 }}>
-              {doneCount > 0 ? `继续：${nextLesson.title} →` : '开始第一课 →'}
+    <div className="container home-page">
+      <section className="home-hero">
+        <div className="hero-copy">
+          <div className="eyebrow"><span className="eyebrow-line" /> HÀ NỘI · 河内音</div>
+          <h1>Xin chào<span className="hero-punctuation">!</span></h1>
+          <p className="hero-translation">你好，{user ? user.username : '新同学'}。</p>
+          <p className="hero-motto">{greeting}，{hasProgress ? '继续你的越南语手账。' : '从第一句越南语开始。'}</p>
+          <div className="hero-actions">
+            <Link to={target} className="btn btn-primary hero-cta">
+              {hasProgress ? '继续学习' : '开始第一课'} <Icon name="arrow" size={20} />
             </Link>
-            <Link to="/review" className="btn">今日复习</Link>
+            <Link to="/pronunciation" className="sound-link"><Icon name="sound" size={20} /> 试试发音</Link>
           </div>
+          <div className="hero-word"><span className="vi">một</span> 一句 <span className="word-divider" /> <span className="vi">một</span> 一步</div>
         </div>
-        <div className="card anim-pop" style={{ flex: '0 1 320px', background: 'var(--teal-soft)' }}>
-          <div className="flex spread mb8">
-            <strong>你的进度</strong>
-            <span className="stamp">闯关手账</span>
-          </div>
-          <div style={{ fontSize: 40, fontFamily: 'var(--font-display)', color: 'var(--teal)' }}>
-            {doneCount}<span style={{ fontSize: 18, color: 'var(--ink-soft)' }}> / {LESSONS.length} 课</span>
-          </div>
-          <ProgressBar value={(doneCount / LESSONS.length) * 100} />
+        <div className="hero-art-wrap">
+          <HanoiIllustration />
+          <span className="art-stamp" aria-hidden="true">PHỞ<br /><span>河 内</span></span>
         </div>
       </section>
 
-      {/* 今日任务 */}
-      <section className="section">
-        <div className="section-head">
-          <h2 style={{ fontSize: 24 }}>今日任务</h2>
-          <span className="chip chip-yellow">约 10 分钟</span>
+      <section className="learning-dock" aria-label="今日学习">
+        {view.mode === 'guest' ? (
+          <div className="guest-dock">
+            <span className="dock-icon"><Icon name="book" size={28} /></span>
+            <span><strong>第一课 · {currentLesson?.title}</strong><span className="vi">Xin chào — 你好</span></span>
+            <Link to={target} className="round-arrow" aria-label="开始第一课"><Icon name="arrow" size={23} /></Link>
+          </div>
+        ) : (
+          <div className="learning-dock-grid">
+            <Link to={`/lesson/${view.nextLessonId}`} className="next-lesson">
+              <span className="dock-icon"><Icon name={view.allDone ? 'check' : 'play'} size={24} /></span>
+              <span><span className="dock-kicker">{view.allDone ? '课程已通关' : currentUnit?.title}</span><strong>{view.allDone ? '再听一遍，温故知新' : currentLesson?.title}</strong></span>
+              <Icon name="arrow" size={22} />
+            </Link>
+            <div className="dock-progress">
+              <span><strong>{progress.done}<small> / {progress.total}</small></strong><span>已完成</span></span>
+              <ProgressBar value={progress.total ? (progress.done / progress.total) * 100 : 0} height={7} />
+            </div>
+            <Link to="/review" className={`review-ticket${due > 0 ? ' has-due' : ''}`}>
+              <Icon name="review" size={25} />
+              <span><strong>{due || '✓'}</strong><span>{due ? '待复习' : '已复习'}</span></span>
+              <Icon name="arrow" size={18} />
+            </Link>
+          </div>
+        )}
+      </section>
+
+      <section className="tone-warmup section" aria-labelledby="warmup-title">
+        <div className="tone-warmup-copy">
+          <span className="section-number">01 / 听</span>
+          <h2 id="warmup-title">同一个音节，<br />六种不同的声音。</h2>
+          <Link to="/pronunciation" className="circle-link" aria-label="进入发音训练"><Icon name="arrow" size={22} /></Link>
         </div>
-        <div className="stagger" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(230px, 1fr))', gap: 18 }}>
-          <Link to="/review" className="card" style={{ padding: 18 }}>
-            <div className="flex spread mb8">
-              <span className="badge-num">1</span>
-              <span className="muted" style={{ fontSize: 13 }}>另有 {dueSentence} 句</span>
-            </div>
-            <div style={{ fontWeight: 800, fontSize: 18 }}>复习 {dueWord} 个词</div>
-          </Link>
-          <Link to={`/lesson/${nextLesson.id}`} className="card" style={{ padding: 18 }}>
-            <div className="flex spread mb8">
-              <span className="badge-num teal">2</span>
-              <span className="muted" style={{ fontSize: 13 }}>第 {nextLesson.order} 课</span>
-            </div>
-            <div style={{ fontWeight: 800, fontSize: 18, marginBottom: 2 }}>学 1 新课</div>
-            <div className="muted" style={{ fontSize: 13 }}>{nextLesson.title}</div>
-          </Link>
-          <Link to="/practice?mode=dictation" className="card" style={{ padding: 18 }}>
-            <div className="flex spread mb8">
-              <span className="badge-num" style={{ background: 'var(--yellow)' }}>3</span>
-              <span className="muted" style={{ fontSize: 13 }}>听力</span>
-            </div>
-            <div style={{ fontWeight: 800, fontSize: 18 }}>听写 5 句</div>
-          </Link>
+        <div className="card tone-warmup-card">
+          <h3 className="sr-only">1 分钟发音热身</h3>
+          <ToneInstrument compact />
         </div>
       </section>
 
-      {/* 当前单元 */}
-      {currentUnit && (
-        <section className="section">
-          <div className="section-head spread">
-            <h2 style={{ fontSize: 24 }}>当前单元</h2>
-            <Link to="/learn" className="btn btn-sm">查看完整课程地图 →</Link>
-          </div>
-          <div className="card" style={{ padding: 22 }}>
-            <div className="flex spread wrap gap16">
-              <div style={{ flex: '1 1 320px', minWidth: 0 }}>
-                <div className="flex gap8 wrap mb8">
-                  <span className="level-tag">单元 {String(currentUnit.order).padStart(2, '0')}</span>
-                  <span className="chip chip-sky" style={{ fontSize: 12 }}>{currentUnit.level}</span>
-                </div>
-                <h3 style={{ marginBottom: 4 }}>{currentUnit.title}</h3>
-                <div className="muted" style={{ fontSize: 13, marginBottom: 12 }}>{currentUnit.subtitle}</div>
-                <ProgressBar value={unitPct} height={12} />
-                <div className="muted mt8" style={{ fontSize: 13 }}>
-                  本单元 {unitStat.done}/{unitStat.total} 课完成
-                </div>
-              </div>
-              <div style={{ flex: '0 1 260px', background: 'var(--paper)', border: '2px solid var(--card-stroke)', borderRadius: 'var(--r-md)', padding: 16 }}>
-                <div className="muted" style={{ fontSize: 13 }}>下一课</div>
-                <div style={{ fontWeight: 800, fontSize: 17, margin: '4px 0 12px' }}>{nextLesson.title}</div>
-                <Link to={`/lesson/${nextLesson.id}`} className="btn btn-primary btn-sm">
-                  {doneCount > 0 ? '继续学习' : '开始第一课'} →
-                </Link>
-              </div>
-            </div>
-          </div>
-        </section>
-      )}
-
-      {/* 发音热身 */}
-      <section className="section">
-        <div className="card" style={{ background: 'var(--peach)', display: 'flex', gap: 20, alignItems: 'center', flexWrap: 'wrap' }}>
-          <div style={{ flex: '1 1 240px' }}>
-            <h3>1 分钟发音热身</h3>
-          </div>
-          <div className="flex gap8 wrap" style={{ flex: '2 1 380px' }}>
-            {TONES.map((t) => (
-              <span key={t.name} className="chip" style={{ gap: 6 }}>
-                <span className="vi" style={{ fontWeight: 800 }}>{t.example.vi}</span>
-                <span className="muted" style={{ fontSize: 11 }}>{t.name.split(' ')[1]}</span>
-              </span>
-            ))}
-          </div>
-          <Link to="/pronunciation" className="btn btn-sm">去发音页 →</Link>
+      <section className="section journey-section">
+        <div className="section-heading-row">
+          <div><span className="section-number">02 / 走</span><h2>沿着河内，慢慢学会。</h2></div>
+          <Link to="/learn" className="text-link">课程地图 <Icon name="arrow" size={17} /></Link>
+        </div>
+        <div className="unit-strip stagger">
+          {UNITS.map((unit) => {
+            const { done, total } = unitProgress(unit, state.completedLessons);
+            const current = unit.id === currentUnit?.id;
+            const complete = done === total && total > 0;
+            return (
+              <Link key={unit.id} to={`/unit/${unit.id}`} className={`unit-postcard${current ? ' is-current' : ''}${complete ? ' is-complete' : ''}`}>
+                <div className="postcard-top"><span>{String(unit.order).padStart(2, '0')}</span>{complete ? <Icon name="check" /> : <Icon name={current ? 'play' : 'book'} />}</div>
+                <h3>{unit.title}</h3>
+                <ProgressBar value={total ? (done / total) * 100 : 0} height={5} />
+              </Link>
+            );
+          })}
         </div>
       </section>
     </div>

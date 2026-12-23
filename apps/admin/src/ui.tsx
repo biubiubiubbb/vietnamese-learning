@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type Ref } from 'react';
+import { createPortal } from 'react-dom';
 
 export function AdminPage({
   title,
@@ -164,9 +165,33 @@ export function Modal({
   footer?: ReactNode;
   wide?: boolean;
 }) {
-  return (
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const focusables = () => Array.from(ref.current?.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), textarea:not(:disabled), select:not(:disabled), [href], [tabindex="0"]') ?? []);
+    (ref.current?.querySelector<HTMLElement>('input, textarea, select') ?? focusables()[0])?.focus();
+    const handleKey = (event: globalThis.KeyboardEvent) => {
+      if (event.key === 'Escape') { event.preventDefault(); onClose(); return; }
+      if (event.key !== 'Tab') return;
+      const items = focusables();
+      const first = items[0];
+      const last = items[items.length - 1];
+      if (!first || !last) { event.preventDefault(); return; }
+      if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+      else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+    };
+    document.addEventListener('keydown', handleKey);
+    return () => {
+      document.body.style.overflow = overflow;
+      document.removeEventListener('keydown', handleKey);
+      previous?.focus();
+    };
+  }, [onClose]);
+  return createPortal(
     <div className="admin-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
-      <div className={`admin-modal${wide ? ' admin-modal-wide' : ''}`} role="dialog" aria-modal="true" aria-label={title}>
+      <div ref={ref} className={`admin-modal${wide ? ' admin-modal-wide' : ''}`} role="dialog" aria-modal="true" aria-label={title}>
         <div className="admin-modal-head">
           <h2>{title}</h2>
           <button type="button" className="admin-modal-close" onClick={onClose} aria-label="关闭">×</button>
@@ -174,7 +199,8 @@ export function Modal({
         <div className="admin-modal-body">{children}</div>
         {footer && <div className="admin-modal-foot">{footer}</div>}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
@@ -235,6 +261,7 @@ export type IconName =
   | 'image'
   | 'sliders'
   | 'logout'
+  | 'menu'
   | 'letter'
   | 'wave'
   | 'tone'
@@ -271,6 +298,7 @@ const ICON_PATHS: Record<IconName, ReactNode> = {
   image: <><rect x="3.5" y="4.5" width="13" height="11" rx="1.5" /><circle cx="7.2" cy="8" r="1.2" /><path d="M4.5 14l4-4 3 3 2-2 3 3" /></>,
   sliders: <><path d="M4 7h12M4 13h12" /><circle cx="8" cy="7" r="1.8" /><circle cx="13" cy="13" r="1.8" /></>,
   logout: <><path d="M8 4H5v12h3" /><path d="M12 6l4 4-4 4M16 10H9" /></>,
+  menu: <path d="M3 5h14M3 10h14M3 15h14" />,
   letter: <path d="M5 15l4-10 4 10M6.5 12h5" />,
   wave: <path d="M4 10v.1M7 7v6M10 4v12M13 7v6M16 10v.1" />,
   tone: <path d="M3 13c4-8 10-8 14 0" />,
@@ -304,6 +332,7 @@ export function IconButton({
   disabled = false,
   busy = false,
   className = '',
+  buttonRef,
 }: {
   icon: IconName;
   label: string;
@@ -312,9 +341,11 @@ export function IconButton({
   disabled?: boolean;
   busy?: boolean;
   className?: string;
+  buttonRef?: Ref<HTMLButtonElement>;
 }) {
   return (
     <button
+      ref={buttonRef}
       type="button"
       className={`admin-icon-btn admin-icon-btn-${tone}${className ? ` ${className}` : ''}`}
       aria-label={label}

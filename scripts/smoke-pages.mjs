@@ -60,18 +60,12 @@ async function runPracticeMode(page, siteBase, vocabByZh, mode) {
       let uniqueLookup = null;
       if (mode.kind === 'choice') {
         const picked = await page.evaluate(`(() => {
-          const buttons = [...document.querySelectorAll('.card button')].filter((node) => {
-            const text = node.textContent.trim();
-            return text && !text.includes('播放') && text !== '提交' && !text.includes('提示');
-          });
+          const buttons = [...document.querySelectorAll('.practice-option')].filter((node) => !node.disabled);
           if (buttons.length === 0) return false;
           buttons[0].click();
           return true;
         })()`);
         assert.ok(picked, `${mode.key} 应渲染选项按钮`);
-        await page.waitFor('[...document.querySelectorAll("button")].some((node) => node.textContent.trim() === "提交" && !node.disabled)', {
-          label: `${mode.key} 选中选项后提交按钮可用`,
-        });
       } else {
         if (mode.key === 'translate') {
           const zh = await displayedText(page);
@@ -83,9 +77,9 @@ async function runPracticeMode(page, siteBase, vocabByZh, mode) {
         }
         await page.typeInto('input', input);
       }
-      await page.clickText('提交');
+      if (mode.kind !== 'choice') await page.clickText('提交');
       await page.waitFor('document.body.innerText.includes("✓ 答对了") || document.body.innerText.includes("✗")', {
-        label: `${mode.key} 提交后出现对错反馈`,
+        label: `${mode.key} ${mode.kind === 'choice' ? '点选' : '提交'}后出现对错反馈`,
       });
       const feedback = await currentFeedback(page);
       const after = await page.text();
@@ -208,7 +202,26 @@ async function runVocabulary(ctx) {
     return firstItem.vi;
   });
 
+  await check('点选即判分，不增加多余的提交步骤', async () => {
+    await page.navigate(`${siteBase}/practice?mode=listen-word`);
+    await page.waitFor('document.body.innerText.includes("第 1 /")', { label: '选择题渲染' });
+    const picked = await page.evaluate(`(() => {
+      const buttons = [...document.querySelectorAll('.practice-option')];
+      if (!buttons.length) return false;
+      buttons[0].click();
+      return true;
+    })()`);
+    assert.ok(picked, '应渲染选择题选项');
+    await page.waitFor('document.body.innerText.includes("✓ 答对了") || document.body.innerText.includes("✗")', { label: '点选后即时反馈' });
+    const text = await page.text();
+    assert.ok(!text.includes('提交'), '点选判分后不应再出现提交按钮');
+    assert.ok(text.includes('下一题') || text.includes('看结果'), '反馈后应能继续下一题');
+    return '点选 → 即时反馈 → 下一题';
+  });
+
   await check('搜索过滤后列表数量变化且内容匹配', async () => {
+    await page.navigate(`${siteBase}/vocabulary`);
+    await page.waitFor('document.body.innerText.includes("个词条")', { label: '返回词汇页' });
     const total = await readCount();
     await page.typeInto('input', 'xin chào');
     await page.waitFor(`!document.body.innerText.includes("共 ${total} 个词条")`, { label: '搜索后数量变化' });
@@ -263,7 +276,7 @@ async function runLessonPractice(ctx) {
     await page.waitFor(`document.body.innerText.includes(${JSON.stringify(`练习 · ${lesson.title}`)})`, { label: '课次练习页渲染' });
     const text = await page.text();
     assert.ok(text.includes('句子练习') || text.includes('课文练习'), '应渲染句子练习或课文练习区');
-    assert.match(text, /本课共 \d+ 题/, '应展示题目总数');
+    assert.ok(await page.evaluate(`Boolean(document.querySelector('.lesson-practice-dots[aria-label="共 10 题"]'))`), '应展示题目总数与进度圆点');
     return lesson.id;
   });
 
@@ -272,7 +285,11 @@ async function runLessonPractice(ctx) {
     for (let guard = 0; guard < 60; guard += 1) {
       const target = await page.evaluate(`(() => {
         const cards = [...document.querySelectorAll('.card.mb16')];
-        const idx = cards.findIndex((card) => [...card.querySelectorAll('button')].some((node) => node.textContent.trim() === '提交'));
+        const idx = cards.findIndex((card) => (
+          [...card.querySelectorAll('button')].some((node) => node.textContent.trim() === '提交')
+          || card.querySelector('.order-bank:not(.answer) button:not(:disabled)')
+          || [...card.querySelectorAll('button')].some((node) => node.textContent.trim() && !node.disabled && !node.textContent.includes('播放') && !node.textContent.includes('提示') && !node.classList.contains('sentence-chunk') && !node.getAttribute('aria-label'))
+        ));
         if (idx === -1) return null;
         const card = cards[idx];
         return {
@@ -299,7 +316,7 @@ async function runLessonPractice(ctx) {
             const chunk = card.querySelector('.order-bank:not(.answer) button');
             return { enabled: Boolean(submit && !submit.disabled), hasChunk: Boolean(chunk), before: card.querySelectorAll('.order-bank:not(.answer) button').length };
           })()`);
-          if (state.enabled || !state.hasChunk) break;
+          if (!state.hasChunk) break;
           await page.evaluate(`(() => {
             document.querySelectorAll('.card.mb16')[${target.idx}].querySelector('.order-bank:not(.answer) button').click();
           })()`);
@@ -318,21 +335,23 @@ async function runLessonPractice(ctx) {
         })()`);
       }
 
-      await page.waitFor(`(() => {
-        const card = document.querySelectorAll('.card.mb16')[${target.idx}];
-        const btn = [...card.querySelectorAll('button')].find((node) => node.textContent.trim() === '提交');
-        return Boolean(btn && !btn.disabled);
-      })()`, { label: '作答后提交按钮可用' });
+      if (target.hasInput) {
+        await page.waitFor(`(() => {
+          const card = document.querySelectorAll('.card.mb16')[${target.idx}];
+          const btn = [...card.querySelectorAll('button')].find((node) => node.textContent.trim() === '提交');
+          return Boolean(btn && !btn.disabled);
+        })()`, { label: '输入后提交按钮可用' });
+      }
       await page.evaluate(`(() => {
         const card = document.querySelectorAll('.card.mb16')[${target.idx}];
         const btn = [...card.querySelectorAll('button')].find((node) => node.textContent.trim() === '提交');
-        btn.click();
+        if (btn) btn.click();
       })()`);
       await page.waitFor(`(() => {
         const card = document.querySelectorAll('.card.mb16')[${target.idx}];
         const text = card.innerText;
         return text.includes('✓ 答对了') || text.includes('✗');
-      })()`, { label: '提交后出现对错反馈' });
+      })()`, { label: '判分后出现对错反馈' });
       const feedback = await page.evaluate(`(() => {
         const card = document.querySelectorAll('.card.mb16')[${target.idx}];
         const el = [...card.querySelectorAll('strong')].find((node) => (node.textContent || '').includes('答对了') || (node.textContent || '').includes('✗'));
@@ -347,7 +366,7 @@ async function runLessonPractice(ctx) {
       }
       feedbacks.push(feedback.feedback);
     }
-    assert.ok(feedbacks.length >= 1, '应至少作答一道题');
+    assert.ok(feedbacks.length >= 8, `所有词序/选择/输入题都应真实作答，实际 ${feedbacks.length} 题`);
     assert.ok(feedbacks.some((item) => item.startsWith('✗')), '乱填答案应出现判错反馈');
 
     const text = await page.text();
@@ -410,13 +429,13 @@ async function runPronunciation(ctx) {
       const letters = byHead('29 个字母');
       const confusables = byHead('易混音');
       const rules = byHead('标调规则');
-      const toneGrid = tones ? [...tones.querySelectorAll('div')].find((node) => node.style.display === 'grid') : null;
+      const toneRows = tones ? tones.querySelectorAll('.tone-detail').length : 0;
       return {
-        toneRows: toneGrid ? toneGrid.children.length : 0,
+        toneRows,
         toneText: tones ? tones.innerText : '',
         letterCards: letters ? letters.querySelectorAll('.word-card').length : 0,
         confusableText: confusables ? confusables.innerText : '',
-        pairMarks: confusables ? [...confusables.querySelectorAll('span')].filter((node) => node.textContent.trim() === 'vs').length : 0,
+        pairMarks: confusables ? confusables.querySelectorAll('.minimal-pair-grid > button').length : 0,
         ruleText: rules ? rules.innerText : '',
       };
     })()`);
@@ -429,7 +448,13 @@ async function runPronunciation(ctx) {
     }
     assert.ok(info.toneText.includes('记忆钩子'), '六个声调应包含记忆钩子文案');
 
-    assert.equal(info.letterCards, 29, '29 个字母区块应渲染 29 张字母卡片');
+    assert.equal(info.letterCards, 12, '首屏应展示 12 个字母，避免知识墙');
+    await page.clickText('全部字母');
+    assert.equal(await page.count('.word-card'), 29, '展开后应渲染 29 张字母卡片');
+    assert.ok(info.toneText.includes('记忆钩子'), '记忆钩子应有展开入口');
+    await page.evaluate(`document.querySelector('.tone-note summary').click()`);
+    const toneNote = await page.evaluate(`document.querySelector('.tone-note').innerText`);
+    assert.ok(toneNote.includes(content.pronunciation.tones[0].zhFeel), '展开后应展示完整记忆钩子');
 
     assert.ok(info.confusableText.includes('最小对立体'), '易混音区块应包含最小对立体');
     assert.equal(
@@ -568,12 +593,237 @@ async function runLiveContent(ctx) {
   });
 }
 
+async function runAccount(ctx) {
+  const { page, siteBase } = ctx;
+  const username = `auth_${Date.now().toString(36)}`;
+  console.log('web 手机登录与注册入口');
+  await check('320–430px 登录与注册无溢出，独立入口无站点导航', async () => {
+
+    for (const width of [320, 390, 402, 430]) {
+      for (const route of ['/login', '/register']) {
+        await page.send('Emulation.setDeviceMetricsOverride', { width, height: 844, deviceScaleFactor: 1, mobile: true });
+        await page.navigate(`${siteBase}${route}`);
+        await page.waitFor('document.querySelector(".auth-form")', { label: `${width}px ${route}` });
+        const layout = await page.evaluate(`(() => {
+          const controls = [...document.querySelectorAll('.auth-input, .auth-submit')].map((node) => {
+            const rect = node.getBoundingClientRect();
+            return { left: rect.left, right: rect.right, scrollWidth: node.scrollWidth, clientWidth: node.clientWidth };
+          });
+          return { viewport: innerWidth, content: document.documentElement.scrollWidth, controls, chrome: document.querySelectorAll('.topbar, .mobile-nav, .footer, .translate-trigger').length, tones: document.querySelectorAll('.auth-tones .tone-key').length, font: parseFloat(getComputedStyle(document.querySelector('.auth-input input')).fontSize) };
+        })()`);
+        assert.equal(layout.content, width, `${width}px ${route} 不应横向溢出：${JSON.stringify(layout)}`);
+        assert.ok(layout.controls.every((control) => control.left >= 0 && control.right <= width && control.scrollWidth <= control.clientWidth), `${width}px ${route} 控件应完整位于卡片内`);
+        assert.equal(layout.chrome, 0, `${route} 不应显示多余顶栏、底栏或翻译按钮`);
+        assert.equal(layout.tones, 6, `${route} 应展示六个可试听的声调`);
+        assert.ok(layout.font >= 16, '手机输入框至少 16px，聚焦不触发 iOS 放大');
+      }
+    }
+    await page.typeInto('.auth-field input', username);
+    await page.typeInto('.auth-password input', 'abc');
+    await page.typeInto('.auth-field:nth-of-type(3) input', 'abcd');
+    await page.clickText('创建账号');
+    await page.waitFor('document.querySelector(".auth-error")', { label: '注册校验错误' });
+    assert.ok((await page.text()).includes('用户名'), '非法输入应保留在注册页并显示校验');
+    await page.evaluate(`document.querySelector('[aria-label="显示密码"]').click()`);
+    assert.equal(await page.evaluate('document.querySelector(".auth-password input").type'), 'text', '密码应可显示');
+    await page.evaluate(`document.querySelector('[aria-label="隐藏密码"]').click()`);
+    assert.equal(await page.evaluate('document.querySelector(".auth-password input").type'), 'password', '密码应可隐藏');
+    await page.evaluate(`document.querySelector('.auth-tones .tone-key').click()`);
+    await page.waitFor('document.querySelector(".auth-tones .tone-key")', { label: '声调试听可点击' });
+    const audioIndex = await (await fetch(`${siteBase}/api/audio/index`)).json();
+    const audioFile = audioIndex.ba?.human ?? audioIndex.ba?.female ?? audioIndex.ba?.male;
+    assert.ok(audioFile, '声调试听应有 ba 的真实音频文件');
+    const audioResponse = await fetch(`${siteBase}${audioFile.startsWith('/') ? audioFile : `/audio/vi/${audioFile}`}`);
+    assert.equal(audioResponse.status, 200, '六调使用的音频字节可访问');
+    return '四种宽度 × 登录/注册，输入、密码显隐与声调试听';
+  });
+  await check('真实注册后重定向并保存会话', async () => {
+    await page.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+    await page.navigate(`${siteBase}/register?next=%2Fprogress`);
+    await page.waitFor('document.querySelector(".auth-form")', { label: '注册入口' });
+    await page.typeInto('.auth-field input', username);
+    await page.typeInto('.auth-password input', USER_PASSWORD);
+    await page.typeInto('.auth-field:nth-of-type(3) input', USER_PASSWORD);
+    await page.clickText('创建账号');
+    await page.waitFor('location.pathname === "/progress" && !!document.querySelector(".user-avatar")', { label: '注册成功回到学习进度' });
+    const cookies = await page.send('Network.getCookies', { urls: [siteBase] });
+    const token = cookies.cookies.find((cookie) => cookie.name === 'user_session')?.value;
+    assert.ok(token, '真实注册应设置用户会话 Cookie');
+    ctx.sessionToken = token;
+    assert.equal((await (await fetch(`${siteBase}/api/account/me`, { headers: { cookie: `user_session=${token}` } })).json()).user.username, username);
+    return username;
+  });
+  await check('真实登录、错误反馈与安全重定向', async () => {
+    await page.send('Network.deleteCookies', { name: 'user_session', url: `${siteBase}/` });
+    await page.navigate(`${siteBase}/login?next=%2F%2Fevil.example`);
+    await page.waitFor('document.querySelector(".auth-form")', { label: '恶意 next 登录入口' });
+    await page.typeInto('.auth-field input', username);
+    await page.typeInto('.auth-password input', 'WrongPass123');
+    await page.clickText('继续学习');
+    await page.waitFor('document.querySelector(".auth-error")', { label: '错误密码反馈' });
+    assert.ok(await page.evaluate('Boolean(document.querySelector(".auth-form"))'), '错误密码不应离开登录页');
+    await page.typeInto('.auth-password input', USER_PASSWORD);
+    await page.clickText('继续学习');
+    await page.waitFor('location.pathname === "/" && !!document.querySelector(".user-avatar")', { label: '登录成功且拒绝外部重定向' });
+    const cookies = await page.send('Network.getCookies', { urls: [siteBase] });
+    const token = cookies.cookies.find((cookie) => cookie.name === 'user_session')?.value;
+    assert.ok(token, '真实登录应设置新会话');
+    ctx.sessionToken = token;
+    return '错误密码可重试，// 外部地址回退首页';
+  });
+}
+
+async function runTranslation(page, siteBase) {
+  console.log('web 中越翻译卡');
+  await check('顶栏入口、真实翻译与独立历史视图', async () => {
+    await page.navigate(`${siteBase}/`);
+    await page.waitFor('document.querySelector(".translate-trigger")', { label: '翻译入口' });
+    await page.evaluate(`(() => {
+      const nativeFetch = window.fetch;
+      window.fetch = (input, init) => {
+        if (String(input).includes('/api/translate')) {
+          const body = JSON.parse(init.body);
+          const reverse = body.direction === 'vi2zh';
+          return Promise.resolve(new Response(JSON.stringify({ translated: reverse ? '你好' : 'Xin chào', from: reverse ? 'vi' : 'zh', to: reverse ? 'zh' : 'vi', provider: 'machine', cached: false }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+        }
+        return nativeFetch(input, init);
+      };
+      document.querySelector('.translate-trigger').click();
+    })()`);
+    await page.waitFor('document.querySelector(".tw-input")', { label: '翻译面板打开' });
+    await page.typeInto('.tw-input', '你好');
+    await page.clickText('翻译', { selector: '.tw-actions button' });
+    await page.waitFor('document.querySelector(".tw-result-text")?.textContent === "Xin chào"', { label: '显示译文' });
+    assert.ok(await page.evaluate('document.querySelector(".tw-dirs").textContent.includes("中文") && document.querySelector(".tw-dirs").textContent.includes("越南语")'), '自动模式应显示实际语言');
+    await page.typeInto('.tw-input', '谢谢');
+    assert.equal(await page.count('.tw-result-text'), 0, '修改原文应清除旧译文');
+    await page.typeInto('.tw-input', '你好');
+    await page.clickText('翻译', { selector: '.tw-actions button' });
+    await page.waitFor('document.querySelector(".tw-result-text")', { label: '再次翻译' });
+    await page.evaluate(`document.querySelector('.tw-swap').click()`);
+    assert.equal(await page.evaluate('document.querySelector(".tw-input").value'), 'Xin chào', '交换后应把译文作为原文');
+    assert.equal(await page.count('.tw-result-text'), 0, '交换后不应展示旧译文');
+    await page.clickText('翻译', { selector: '.tw-actions button' });
+    await page.waitFor('document.querySelector(".tw-result-text")?.textContent === "你好"', { label: '反向翻译' });
+    await page.evaluate(`document.querySelector('[aria-label="最近翻译"]').click()`);
+    await page.waitFor('document.querySelector(".tw-history-list")', { label: '历史视图' });
+    assert.equal(await page.count('.tw-history-item'), 2, '历史应保存双向翻译');
+    await page.evaluate(`document.querySelector('.tw-history-item').click()`);
+    await page.waitFor('document.querySelector(".tw-result-text")', { label: '历史恢复' });
+    await page.evaluate(`document.querySelector('[aria-label="最近翻译"]').click()`);
+    await page.clickText('清空');
+    await page.clickText('确认清空');
+    await page.waitFor('document.querySelector(".tw-history-empty")', { label: '确认后清空历史' });
+    assert.equal(await page.evaluate('localStorage.getItem("vi-translate-history")'), '[]', '清空应同步存储');
+    await page.evaluate(`document.querySelector('[aria-label="关闭翻译"]').focus()`);
+    await page.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape' });
+    await page.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape' });
+    await page.waitFor('!document.querySelector(".tw-panel") && document.activeElement?.classList.contains("translate-trigger")', { label: 'Esc 关闭并恢复入口焦点' });
+    return '翻译 → 改文清结果 → 交换 → 历史清空 → Esc';
+  });
+}
+
+async function runResponsiveLayout(page, siteBase, sessionToken) {
+  console.log('web 移动布局与复习交互');
+  const cases = [
+    ['/', '首页'],
+    ['/pronunciation', '发音'],
+    ['/vocabulary', '词汇'],
+    ['/practice?mode=listen-word', '练习'],
+    ['/review', '复习'],
+    ['/progress', '进度'],
+    ['/learn', '课程'],
+  ];
+  for (const [route, label] of cases) {
+    await check(`390px ${label}无横向溢出，导航与翻译不重叠`, async () => {
+      await page.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+      await page.navigate(`${siteBase}${route}`);
+      await page.waitFor('document.querySelector(".mobile-nav") && document.querySelector(".translate-trigger")', { label: `${label}布局加载` });
+      const layout = await page.evaluate(`(() => {
+        const nav = document.querySelector('.mobile-nav').getBoundingClientRect();
+        const trigger = document.querySelector('.translate-trigger').getBoundingClientRect();
+        const items = [...document.querySelectorAll('.mobile-nav > a, .mobile-nav > button')].map((node) => node.getBoundingClientRect());
+        return {
+          viewport: document.documentElement.clientWidth,
+          body: document.documentElement.scrollWidth,
+          nav: { left: nav.left, right: nav.right, top: nav.top },
+          trigger: { bottom: trigger.bottom, left: trigger.left },
+          itemCount: items.length,
+          itemMin: Math.min(...items.map((rect) => rect.left)),
+          itemMax: Math.max(...items.map((rect) => rect.right)),
+        };
+      })()`);
+      assert.equal(layout.viewport, 390, '应使用 390px 视口');
+      assert.ok(layout.body <= layout.viewport, `${label}横向溢出 ${layout.body}/${layout.viewport}`);
+      assert.ok(layout.nav.left >= 0 && layout.nav.right <= layout.viewport, `${label}底栏应在视口内`);
+      assert.equal(layout.itemCount, 6, `${label}应有五个主入口与更多入口`);
+      assert.ok(layout.itemMin >= 0 && layout.itemMax <= layout.viewport, `${label}底栏按钮不应裁切`);
+      assert.ok(layout.trigger.bottom <= layout.nav.top, `${label}顶部翻译按钮不应遮住底栏`);
+      return `${layout.body}px 内容宽度，6 个底栏入口`;
+    });
+  }
+
+  await check('手机更多菜单可开关，键盘 Esc 恢复焦点', async () => {
+    await page.evaluate(`[...document.querySelectorAll('.mobile-nav button')].find((node) => node.textContent.includes('更多')).click()`);
+    await page.waitFor('document.querySelector(".popover-panel")', { label: '更多菜单打开' });
+    const popover = await page.evaluate(`(() => {
+      const panel = document.querySelector('.popover-panel');
+      const rect = panel.getBoundingClientRect();
+      const style = getComputedStyle(panel);
+      return { top: rect.top, bottom: rect.bottom, left: rect.left, right: rect.right, transform: style.transform, cssTop: style.top, cssBottom: style.bottom, height: rect.height, viewport: [innerWidth, innerHeight], parent: panel.parentElement.className };
+    })()`);
+    assert.ok(popover.top > 0 && popover.bottom <= 844 && popover.left >= 0 && popover.right <= 390, `手机更多菜单应在视口内，而不是顶到不可见的位置：${JSON.stringify(popover)}`);
+    await page.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape' });
+    await page.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape' });
+    await page.waitFor('!document.querySelector(".popover-panel")', { label: 'Esc 关闭菜单' });
+    assert.ok(await page.waitFor('document.activeElement?.textContent?.includes("更多")', { label: '菜单关闭焦点恢复' }).then(() => true, () => false), '关闭后应恢复到更多按钮');
+    await page.evaluate(`document.querySelector('.mobile-nav button').click()`);
+    await page.waitFor('document.querySelector(".popover-panel")', { label: '再次打开更多菜单' });
+    await page.evaluate(`document.querySelector('.popover-panel a[href="/review"]').click()`);
+    await page.waitFor('document.querySelector(".review-focus")', { label: '菜单里的复习链接可直达' });
+    await page.send('Emulation.clearDeviceMetricsOverride');
+    return '打开 → Esc 关闭 → 焦点恢复 → 复习链接直达';
+  });
+
+  await check('复习卡翻面、记住了与忘记了评分', async () => {
+    await page.navigate(`${siteBase}/review`);
+    await page.waitFor('document.querySelector(".review-focus")', { label: '复习牌堆加载' });
+    await page.evaluate(`(() => { window.reviewRequests = []; const nativeFetch = window.fetch; window.fetch = (...args) => nativeFetch(...args).then(async (response) => { if (String(args[0]).includes('/progress/card')) window.reviewRequests.push({ body: args[1]?.body, response: await response.clone().json() }); return response; }); })()`);
+    const word = await page.evaluate(`document.querySelector('.review-word .vi').textContent`);
+    await page.evaluate(`document.querySelector('.review-reveal').click()`);
+    await page.waitFor('document.querySelector(".review-answer")', { label: '卡片翻面' });
+    const answer = await page.evaluate(`document.querySelector('.review-answer').innerText`);
+    assert.ok(answer.length > 0, '翻面后应展示中文');
+    await page.evaluate(`(() => { const node = [...document.querySelectorAll('.review-actions button')].find((item) => item.textContent.includes('记住了')); if (!node) throw new Error(document.body.innerText); node.click(); })()`);
+    await page.waitFor('document.querySelector(".review-reveal") && document.querySelector(".review-word .vi").textContent !== ' + JSON.stringify(word), { label: '记住了后切下一张' });
+    const nextWord = await page.evaluate(`document.querySelector('.review-word .vi').textContent`);
+    assert.notEqual(nextWord, word, '评分确认后应切到下一张');
+    await page.waitFor('window.reviewRequests?.length >= 1', { label: '记住了评分请求已返回' });
+    const saved = await (await fetch(`${siteBase}/api/account/progress`, { headers: { cookie: `user_session=${sessionToken}` } })).json();
+    assert.ok(saved.cards['u1-01']?.box === 1, '新卡首次记住应进入 Leitner 第一盒');
+    await page.clickText('忘了');
+    await page.waitFor(`document.querySelector('.review-word .vi')?.textContent !== ${JSON.stringify(nextWord)}`, { label: '忘记后切下一张' });
+    await page.waitFor('window.reviewRequests?.length >= 2', { label: '两次评分请求已返回' });
+    const requests = await page.evaluate('window.reviewRequests');
+    assert.equal(requests[0].body, '{"kind":"vocab","itemId":"u1-01","grade":"good"}', '记住了应发送 good');
+    assert.equal(requests[0].response.card.box, 1, '新卡 good 应进入第一盒');
+    assert.equal(requests[1].body, '{"kind":"vocab","itemId":"u1-02","grade":"again"}', '忘了应发送 again');
+    assert.equal(requests[1].response.card.box, 1, 'again 应回到第一盒');
+    const progress = await (await fetch(`${siteBase}/api/account/progress`, { headers: { cookie: `user_session=${sessionToken}` } })).json();
+    assert.equal(progress.cards['u1-02'].box, 1, '忘记应回到 Leitner 第一盒');
+    return '翻面 → 记住 → 下一张 → 忘记，评分已写库';
+  });
+}
+
 const GROUP_RUNNERS = {
+  account: runAccount,
   practice: (ctx) => runPractice(ctx.page, ctx.siteBase, ctx.vocabByZh),
   vocabulary: runVocabulary,
   'lesson-practice': runLessonPractice,
   pronunciation: runPronunciation,
   'live-content': runLiveContent,
+  translation: (ctx) => runTranslation(ctx.page, ctx.siteBase),
+  responsive: (ctx) => runResponsiveLayout(ctx.page, ctx.siteBase, ctx.sessionToken),
 };
 
 async function main() {
@@ -586,13 +836,14 @@ async function main() {
   }
 
   const dataDir = tempDir('smoke-pages');
+  const tempDirs = [dataDir];
   const chromeDir = tempDir('smoke-pages-chrome');
   const apiPort = await freePort();
   const sitePort = await freePort();
   const chromePort = await freePort();
   const siteBase = `http://127.0.0.1:${sitePort}`;
 
-  const api = startProcess('api', process.execPath, ['apps/api/dist/index.js'], {
+  let api = startProcess('api', process.execPath, ['apps/api/dist/index.js'], {
     env: {
       ...process.env,
       DATA_DIR: dataDir,
@@ -636,6 +887,31 @@ async function main() {
 
     const ctx = { page, siteBase, content, vocabByZh, apiPort, sessionToken, dataDir, stopApi: () => api.stop() };
     for (const group of groups) {
+      if (group === 'responsive') {
+        // live-content 最后一项停掉 api；重新用独立临时库启动，再建立登录态，
+        // 否则路由保护会正确把复习入口送回登录页。
+        // 空题库测试已删掉内容：用独立新库重启，避免把“复习完成”误判成导航失败。
+        const responsiveDir = tempDir('smoke-pages-responsive');
+        tempDirs.push(responsiveDir);
+        api = startProcess('api', process.execPath, ['apps/api/dist/index.js'], {
+          env: { ...process.env, DATA_DIR: responsiveDir, PORT: String(apiPort), ADMIN_PASSWORD, TRUST_PROXY: 'false', COOKIE_SECURE: '0' },
+        });
+        ctx.stopApi = () => api.stop();
+        await waitForHttp(`http://127.0.0.1:${apiPort}/api/config`, { proc: api, label: '移动布局 api' });
+        await page.evaluate('document.cookie = "user_session=; Max-Age=0; path=/"');
+        const register = await fetch(`http://127.0.0.1:${apiPort}/api/account/register`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ username: 'smoke_responsive', password: USER_PASSWORD }),
+        });
+        assert.equal(register.status, 201, '移动布局测试前注册失败');
+        const cookie = register.headers.getSetCookie().find((item) => item.startsWith('user_session='));
+        assert.ok(cookie, '新测试账号应下发会话');
+        const token = cookie.split(';')[0].slice('user_session='.length);
+        await page.setCookie('user_session', token, `${siteBase}/`);
+        ctx.sessionToken = token;
+        await page.evaluate('location.reload()');
+        await page.waitFor('document.querySelector(".user-avatar")', { label: '移动布局登录态就绪' });
+      }
       await GROUP_RUNNERS[group](ctx);
     }
     console.log('页面 smoke 通过');
@@ -648,6 +924,7 @@ async function main() {
     await new Promise((resolve) => setTimeout(resolve, 200));
     removeTempDir(dataDir);
     removeTempDir(chromeDir);
+    for (const dir of tempDirs) removeTempDir(dir);
   }
 }
 

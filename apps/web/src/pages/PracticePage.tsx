@@ -5,6 +5,7 @@ import type { Sentence, VocabItem } from '../content/types';
 import { isEmptyContent } from '../lib/liveContent';
 import { useLiveContent } from '../lib/useLiveContent';
 import { speak } from '../lib/speech';
+import Icon from '../components/Icons';
 
 type Mode = 'listen-word' | 'listen-sentence' | 'dictation' | 'untoned' | 'translate';
 
@@ -104,10 +105,13 @@ function PlayButton({ text, primary = false }: { text: string; primary?: boolean
   return (
     <button
       type="button"
-      className={`btn btn-sm${primary ? ' btn-primary' : ''}`}
+      className={`practice-listen${primary ? ' is-primary' : ''}`}
+      aria-label={`播放：${text}`}
       onClick={() => { void speak(text, 0.78); }}
     >
-      ▶ 播放
+      <Icon name="headphones" size={primary ? 36 : 24} />
+      <span>{primary ? '听一听' : '播放'}</span>
+      <span className="listen-wave" aria-hidden="true"><i /><i /><i /></span>
     </button>
   );
 }
@@ -128,28 +132,31 @@ function Runner({
   const [selected, setSelected] = useState<number | null>(null);
   const [value, setValue] = useState('');
   const [submitted, setSubmitted] = useState(false);
+  const [feedback, setFeedback] = useState(false);
   const [score, setScore] = useState(0);
   const [showHint, setShowHint] = useState(false);
 
   if (questions.length === 0) {
     return (
-      <div className="card" style={{ textAlign: 'center', padding: 40, maxWidth: 560, margin: '0 auto' }}>
-        <div style={{ fontSize: 20, fontWeight: 800, marginBottom: 6 }}>这个题型暂时没有题目</div>
-        <p className="muted">去中后台补充对应内容后再来练习。</p>
+      <div className="card empty-state">
+        <Icon name="book" size={32} />
+        <strong>暂无题目</strong>
+        <Link to="/learn" className="btn">去课程看看 <Icon name="arrow" /></Link>
       </div>
     );
   }
 
   if (idx >= questions.length) {
     return (
-      <div className="card anim-pop" style={{ textAlign: 'center', padding: 40, maxWidth: 560, margin: '0 auto' }}>
-        <div style={{ fontSize: 22, fontWeight: 800, marginBottom: 6 }}>本组得分 {score} / {questions.length}</div>
-        <p className="muted mb16">
-          {score === questions.length ? '全对！这组已经很稳了。' : '错题再听一遍原音，跟着读一次。'}
-        </p>
+      <div className="card anim-pop practice-result">
+        <div className="result-score">{score}<span> / {questions.length}</span></div>
+        <div className="result-title">本组得分 {score} / {questions.length}</div>
+        <div className="result-marks" aria-label={`答对 ${score} 题，共 ${questions.length} 题`}>
+          {questions.map((_, index) => <i key={index} className={index < score ? 'is-correct' : ''} />)}
+        </div>
         <div className="flex gap12" style={{ justifyContent: 'center', flexWrap: 'wrap' }}>
-          <button className="btn btn-primary" onClick={onRestart}>再来一组</button>
-          <Link to="/review" className="btn">去复习 →</Link>
+          <button className="btn btn-primary" onClick={onRestart}><Icon name="repeat" /> 再来一组</button>
+          <Link to="/review" className="btn">去复习 <Icon name="arrow" /></Link>
         </div>
       </div>
     );
@@ -170,6 +177,16 @@ function Runner({
     const ok = checkAnswer(value, q.answer, q.check);
     if (ok) setScore((s) => s + 1);
     setSubmitted(true);
+    setFeedback(ok);
+  };
+
+  const choose = (index: number) => {
+    if (submitted || q.kind !== 'choice') return;
+    setSelected(index);
+    const correct = index === q.answer;
+    if (correct) setScore((s) => s + 1);
+    setFeedback(correct);
+    setSubmitted(true);
   };
 
   const next = () => {
@@ -177,20 +194,23 @@ function Runner({
     setSelected(null);
     setValue('');
     setSubmitted(false);
+    setFeedback(false);
     setShowHint(false);
   };
 
-  const choiceOk = q.kind === 'choice' && submitted && selected === q.answer;
-  const inputOk = q.kind === 'input' && submitted && checkAnswer(value, q.answer, q.check);
+  const answerOk = submitted && feedback;
 
   return (
-    <div className="card" style={{ maxWidth: 620, margin: '0 auto' }}>
-      <div className="flex spread mb16">
+    <div className="card practice-runner">
+      <div className="practice-progress">
         <span className="chip">第 {idx + 1} / {questions.length} 题</span>
-        <span className="chip chip-teal">{score} 分</span>
+        <div className="question-dots" aria-label={`第 ${idx + 1} 题，共 ${questions.length} 题`}>
+          {questions.map((_, index) => <i key={index} className={index < idx ? 'is-done' : index === idx ? 'is-current' : ''} />)}
+        </div>
+        <span className="practice-score" aria-label={`${score} 分`}><Icon name="spark" size={16} />{score}</span>
       </div>
 
-      <div style={{ fontWeight: 800, fontSize: 17, marginBottom: 16 }}>{q.prompt}</div>
+      <div className="practice-prompt"><span className="sr-only">{q.prompt}</span>{q.kind === 'choice' ? '是哪个意思？' : q.kind === 'input' && q.audio ? '你听到了什么？' : mode === 'untoned' ? '把它写回越南语' : '越南语怎么说？'}</div>
 
       {q.kind === 'choice' ? (
         <>
@@ -199,20 +219,18 @@ function Runner({
           </div>
           <div style={{ display: 'grid', gap: 10 }}>
             {q.options.map((opt, i) => {
-              let bg = 'var(--card)';
-              if (submitted && i === q.answer) bg = 'var(--ok-bg)';
-              else if (submitted && i === selected) bg = 'var(--err-bg)';
-              else if (selected === i) bg = 'var(--orange-soft)';
+              const status = submitted && i === q.answer ? 'is-correct' : submitted && i === selected ? 'is-wrong' : '';
               return (
                 <button
                   key={i}
                   type="button"
-                  className="btn"
-                  style={{ background: bg, justifyContent: 'flex-start', padding: '12px 18px' }}
+                  className={`btn practice-option ${status}`}
                   disabled={submitted}
-                  onClick={() => setSelected(i)}
+                  onClick={() => choose(i)}
                 >
-                  {opt}
+                  <span>{opt}</span>
+                  {submitted && i === q.answer && <Icon name="check" size={20} />}
+                  {submitted && i === selected && i !== q.answer && <Icon name="close" size={20} />}
                 </button>
               );
             })}
@@ -241,10 +259,11 @@ function Runner({
               onChange={(e) => setValue(e.target.value)}
               onKeyDown={(e) => { if (e.key === 'Enter') { if (!submitted) submit(); else next(); } }}
               placeholder="输入越南语…"
-              style={{ padding: '10px 14px', border: 'var(--bd-thin)', borderRadius: 10, flex: '1 1 240px', background: 'var(--card)', fontFamily: 'var(--font-vi)' }}
+              aria-label="输入越南语答案"
+              className="practice-answer-input"
             />
             {q.hint && !submitted && (
-              <button type="button" className="btn btn-sm" onClick={() => setShowHint(true)}>提示</button>
+              <button type="button" className="icon-btn hint-button" aria-label="显示提示" onClick={() => setShowHint(true)}><Icon name="spark" size={19} /></button>
             )}
           </div>
           {showHint && q.hint && <p className="muted mb8" style={{ fontSize: 13 }}>提示：{q.hint}</p>}
@@ -253,31 +272,32 @@ function Runner({
 
       {submitted && (
         <div className="anim-pop mt16">
-          <strong style={{ color: choiceOk || inputOk ? 'var(--ok)' : 'var(--err)' }}>
-            {choiceOk || inputOk ? '✓ 答对了' : '✗ 再听一遍试试'}
+          <strong style={{ color: answerOk ? 'var(--ok)' : 'var(--err)' }}>
+            {answerOk ? '✓ 答对了' : '✗ 再听一遍试试'}
           </strong>
-          {!(choiceOk || inputOk) && (
+          {!answerOk && (
             <p className="muted mt8" style={{ fontSize: 14 }}>
               正确答案：<span className="vi" style={{ fontWeight: 700 }}>{q.kind === 'choice' ? q.options[q.answer] : q.answer}</span>
+              {q.kind === 'input' && q.answer && <button type="button" className="icon-btn" aria-label={`播放正确答案：${q.answer}`} onClick={() => { void speak(q.answer); }}><Icon name="sound" size={18} /></button>}
             </p>
           )}
         </div>
       )}
 
       <div className="flex gap12 mt16">
-        {!submitted ? (
+        {!submitted && q.kind === 'input' ? (
           <button
             className="btn btn-primary"
-            disabled={q.kind === 'choice' ? selected === null : !value.trim()}
+            disabled={!value.trim()}
             onClick={submit}
           >
-            提交
+            提交 <Icon name="arrow" size={17} />
           </button>
-        ) : (
+        ) : submitted ? (
           <button className="btn btn-primary" onClick={next}>
             {isLast ? '看结果 →' : '下一题 →'}
           </button>
-        )}
+        ) : null}
       </div>
     </div>
   );
@@ -292,26 +312,13 @@ export default function PracticePage() {
   const { status, content, error, reload } = useLiveContent();
 
   return (
-    <div className="container" style={{ paddingTop: 36, paddingBottom: 60 }}>
-      <h1 style={{ fontSize: 34, marginBottom: 24 }}>练习</h1>
-
-      <div className="flex gap8 wrap mb8">
-        <span className="muted" style={{ fontSize: 13, fontWeight: 700 }}>听力</span>
-        {MODES.filter((m) => m.group === '听力').map((m) => (
-          <button
-            key={m.key}
-            type="button"
-            className={`tag-chip${mode === m.key ? ' tag-chip-on' : ''}`}
-            aria-pressed={mode === m.key}
-            onClick={() => setMode(m.key)}
-          >
-            {m.label}
-          </button>
-        ))}
+    <div className="container practice-page">
+      <div className="page-intro">
+        <div><span className="eyebrow">LUYỆN TẬP</span><h1>练习</h1></div>
       </div>
-      <div className="flex gap8 wrap mb24">
-        <span className="muted" style={{ fontSize: 13, fontWeight: 700 }}>拼写</span>
-        {MODES.filter((m) => m.group === '拼写').map((m) => (
+
+      <div className="practice-modes" role="group" aria-label="题型">
+        {MODES.map((m) => (
           <button
             key={m.key}
             type="button"

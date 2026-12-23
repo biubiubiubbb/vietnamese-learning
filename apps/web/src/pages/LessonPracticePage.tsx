@@ -46,6 +46,11 @@ function ChoiceExercise({ ex, onResult }: { ex: Extract<Exercise, { type: 'choic
   const [picked, setPicked] = useState<number | null>(null);
   const [submitted, setSubmitted] = useState(false);
   const ok = submitted && picked === ex.answer;
+  const choose = (index: number) => {
+    setPicked(index);
+    setSubmitted(true);
+    onResult(index === ex.answer);
+  };
 
   return (
     <div className="card mb16" style={submitted ? { background: ok ? 'var(--ok-bg)' : 'var(--err-bg)' } : {}}>
@@ -65,18 +70,14 @@ function ChoiceExercise({ ex, onResult }: { ex: Extract<Exercise, { type: 'choic
               className="btn btn-sm"
               style={{ background: bg, minWidth: 90 }}
               disabled={submitted}
-              onClick={() => setPicked(i)}
+              onClick={() => choose(i)}
             >
               {opt}
             </button>
           );
         })}
       </div>
-      {!submitted ? (
-        <button className="btn btn-primary btn-sm" disabled={picked === null} onClick={() => { setSubmitted(true); onResult(picked === ex.answer); }}>
-          提交
-        </button>
-      ) : (
+      {submitted && (
         <div className="anim-pop">
           <strong style={{ color: ok ? 'var(--ok)' : 'var(--err)' }}>{ok ? '✓ 答对了' : '✗ 再想想'}</strong>
           {ex.explain && <p className="muted mt8" style={{ fontSize: 14 }}>{ex.explain}</p>}
@@ -192,9 +193,10 @@ export default function LessonPracticePage() {
         <div>
           <span className="level-tag mb8" style={{ marginBottom: 8, display: 'inline-block' }}>{unit.level} · 单元{String(unit.order).padStart(2, '0')} · 第 {lesson.order} 课</span>
           <h1 style={{ fontSize: 34 }}>练习 · {lesson.title}</h1>
-          <p className="muted" style={{ fontSize: 14, marginTop: 6 }}>
-            本课共 {total} 题：句子练习 + 课文练习，集中一次完成。
-          </p>
+          <div className="lesson-practice-dots question-dots" aria-label={`共 ${total} 题`}>
+            {sentenceExercises.map((ex) => <i key={ex.id} className={sentenceAnswers[ex.id] !== undefined ? 'is-done' : ''} />)}
+            {lesson.exercises.map((ex) => <i key={ex.id} className={lessonAnswers[ex.id] !== undefined ? 'is-done' : ''} />)}
+          </div>
         </div>
         {isDone && <span className="stamp anim-stamp" style={{ fontSize: 18 }}>已完成 ✓</span>}
       </div>

@@ -96,10 +96,7 @@ export default function AdminCustomers() {
   const detailHref = (id: string | number) => `/admin/customers/${id}${backParams ? `?${backParams}` : ''}`;
 
   return (
-    <AdminPage
-      title="客户管理"
-      subtitle={data ? `共 ${data.total} 位客户 · 总有 ${data.totalLessons} 个课次` : '查看客户学习进度，管理账号状态'}
-    >
+    <AdminPage title="客户管理">
       {notice.notice && <Banner tone={notice.notice.tone}>{notice.notice.text}</Banner>}
       {error && <Banner tone="err">{error}</Banner>}
 

@@ -17,7 +17,8 @@ function isControlClick(target: EventTarget | null) {
   return target instanceof HTMLElement && Boolean(target.closest('button, a, input, select, textarea'));
 }
 
-function VocabRow({ v }: { v: VocabItem }) {  const speakRef = useRef<SpeakButtonHandle>(null);
+function VocabRow({ v }: { v: VocabItem }) {
+  const speakRef = useRef<SpeakButtonHandle>(null);
   return (
     <div
       className="card word-card"
@@ -259,12 +260,7 @@ export default function LessonPage() {
       <section className="section">
         <div className="card" style={{ background: 'var(--teal-soft)', display: 'flex', gap: 18, alignItems: 'center', flexWrap: 'wrap' }}>
           <div style={{ flex: '1 1 320px' }}>
-            <div style={{ fontWeight: 800, fontSize: 18 }}>学完了？去练习巩固一下</div>
-            <div className="muted" style={{ fontSize: 13, marginTop: 4 }}>
-              {practiceCount > 0
-                ? `本课共 ${practiceCount} 题：句子练习 + 课文练习，集中在练习页一次完成。`
-                : '本课暂无练习题。'}
-            </div>
+            <strong>巩固这一课</strong>
           </div>
           {practiceCount > 0 && (
             <Link to={`/lesson/${lesson.id}/practice`} className="btn btn-primary" style={{ fontSize: 17 }}>

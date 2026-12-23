@@ -200,7 +200,6 @@ export default function AdminUnits() {
   return (
     <AdminPage
       title="课程结构"
-      subtitle="拖动手柄可排序，单元内课程只在本单元内移动。"
       actions={<Button variant="primary" onClick={() => openUnit()}><Icon name="plus" />新增单元</Button>}
     >
       {notice.notice && <Banner tone={notice.notice.tone}>{notice.notice.text}</Banner>}
@@ -225,7 +224,7 @@ export default function AdminUnits() {
                 }}
               >
                 <Card>
-                  <div className="admin-page-head" style={{ marginBottom: 10 }}>
+                  <div className="admin-unit-head" style={{ marginBottom: 10 }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
                       <span
                         className="admin-drag-handle"

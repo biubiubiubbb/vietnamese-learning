@@ -1,184 +1,104 @@
-import { useRef } from 'react';
-import type { KeyboardEvent, ReactNode } from 'react';
-import { ALPHABET, TONES, CONSONANT_GROUPS, VOWEL_GROUPS, MINIMAL_PAIRS, TONE_RULES } from '../content/pronunciation';
-import SpeakButton, { type SpeakButtonHandle } from '../components/SpeakButton';
+import { useState } from 'react';
+import { Link } from 'react-router-dom';
+import { TONES, ALPHABET, CONSONANT_GROUPS, VOWEL_GROUPS, MINIMAL_PAIRS, TONE_RULES } from '../content/pronunciation';
+import SpeakButton from '../components/SpeakButton';
 import ShadowingRecorder from '../components/ShadowingRecorder';
-
-/** 带发音的卡片：点卡片任意位置即可发音，右上角喇叭同步显示播放态。 */
-function SpeakCard({
-  title,
-  text,
-  padding = 16,
-  titleSize = 20,
-  children,
-}: {
-  title: string;
-  text: string;
-  padding?: number;
-  titleSize?: number;
-  children: ReactNode;
-}) {
-  const speakRef = useRef<SpeakButtonHandle>(null);
-  const toggle = () => speakRef.current?.toggle();
-
-  return (
-    <div
-      className="card word-card"
-      style={{ padding }}
-      onClick={toggle}
-      role="button"
-      tabIndex={0}
-      onKeyDown={(e: KeyboardEvent<HTMLDivElement>) => {
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault();
-          toggle();
-        }
-      }}
-    >
-      <div className="flex spread mb8">
-        <span className="vi" style={{ fontWeight: 800, fontSize: titleSize }}>{title}</span>
-        <SpeakButton ref={speakRef} text={text} size={28} />
-      </div>
-      {children}
-    </div>
-  );
-}
+import ToneInstrument from '../components/ToneInstrument';
+import Popover from '../components/Popover';
+import Icon from '../components/Icons';
 
 export default function PronunciationPage() {
+  const [showAllLetters, setShowAllLetters] = useState(false);
+  const [ruleIndex, setRuleIndex] = useState<number | null>(null);
+  const [pairIndex, setPairIndex] = useState<number | null>(null);
+
   return (
-    <div className="container" style={{ paddingTop: 36, paddingBottom: 60 }}>
-      <h1 style={{ fontSize: 34, marginBottom: 24 }}>发音中心</h1>
+    <div className="container pronunciation-page">
+      <header className="page-intro">
+        <div><span className="eyebrow"><span className="eyebrow-line" /> PHÁT ÂM</span><h1>发音中心</h1></div>
+        <div className="pronunciation-word"><span className="vi">nghe</span><span>听</span><Icon name="arrow" size={17} /><span className="vi">nói</span><span>说</span></div>
+      </header>
 
-      {/* 六声调 */}
-      <section className="section">
-        <div className="section-head">
-          <h2>六个声调</h2>
-          <span className="chip chip-orange">核心</span>
-        </div>
-        <div className="card">
-          <div style={{ display: 'grid', gap: 14 }}>
-            {TONES.map((t) => (
-              <div key={t.name} className="flex gap16 wrap" style={{ alignItems: 'center', padding: '12px 14px', background: 'var(--paper)', borderRadius: 12, border: 'var(--bd-thin)' }}>
-                <div style={{ minWidth: 120 }}>
-                  <div style={{ fontWeight: 800 }}>{t.name}</div>
-                  <div className="muted" style={{ fontSize: 13 }}>{t.mark === '无符号' ? '无调号' : `调号 ${t.mark}`}</div>
-                </div>
-                <svg width="80" height="52" viewBox="0 0 70 52" style={{ flexShrink: 0, background: 'var(--card)', borderRadius: 8, border: 'var(--bd-thin)' }}>
-                  <path d={t.contour} fill="none" stroke="var(--orange)" strokeWidth="3.5" strokeLinecap="round" />
-                </svg>
-                <div style={{ flex: 1, minWidth: 160 }}>
-                  <div style={{ fontSize: 14 }}>{t.zhFeel}</div>
-                  <div className="flex gap8 mt8">
-                    <span className="vi" style={{ fontWeight: 800, fontSize: 18 }}>{t.example.vi}</span>
-                    <span className="muted" style={{ fontSize: 14 }}>{t.example.zh}</span>
-                  </div>
-                </div>
-                <SpeakButton text={t.example.vi} />
+      <section className="section tone-lab">
+        <div className="section-heading-row"><h2>六个声调</h2><span className="section-symbol vi">a á à ả ã ạ</span><span className="sr-only">记忆钩子</span></div>
+        <div className="tone-lab-grid">
+          <ToneInstrument />
+          <div className="tone-detail-stack">
+            {TONES.map((tone) => (
+              <div className="tone-detail" key={tone.name}>
+                <svg viewBox="0 0 70 54" aria-hidden="true"><path className="tone-guide" d="M2 27h66" /><path className="tone-contour" d={tone.contour} /></svg>
+                <span><strong>{tone.name}</strong><span className="tone-example"><span className="vi">{tone.example.vi}</span> {tone.example.zh}</span></span>
+                <SpeakButton text={tone.example.vi} />
+                <details className="tone-note"><summary aria-label={`${tone.name}发音提示`}><Icon name="spark" size={16} /></summary><div><strong>记忆钩子</strong><p>{tone.zhFeel}</p></div></details>
               </div>
             ))}
           </div>
-          <div className="tip-bar mt16">
+        </div>
+      </section>
+
+      <section className="section">
+        <div className="section-heading-row"><h2>29 个字母</h2><span className="section-symbol vi">A Ă Â</span></div>
+        <div className="alphabet-grid">
+          {ALPHABET.slice(0, showAllLetters ? ALPHABET.length : 12).map((a) => (
+            <button type="button" className="card word-card alphabet-card" key={a.letter} onClick={(event) => event.currentTarget.querySelector<HTMLButtonElement>('.speak-btn')?.click()}>
+              <span className="vi alphabet-letter">{a.letter}</span>
+              <span className="alphabet-reading vi">{a.name}<SpeakButton text={a.name} size={25} /></span>
+              <span className="alphabet-ipa">{a.ipa}</span>
+              <span className="alphabet-zh">{a.zhApprox}</span>
+              {a.note && <span className="alphabet-note">{a.note}</span>}
+            </button>
+          ))}
+        </div>
+        {!showAllLetters && <button type="button" className="btn btn-ghost reveal-button" onClick={() => setShowAllLetters(true)}>全部字母 <Icon name="arrow" size={17} /></button>}
+      </section>
+
+      <section className="section minimal-pairs-section">
+        <div className="section-heading-row"><h2>易混音</h2><Icon name="headphones" size={24} /></div>
+        <div className="minimal-pair-grid">
+          <span className="sr-only">最小对立体</span>
+          {MINIMAL_PAIRS.map((pair, index) => (
+            <button type="button" key={pair.point} className="minimal-pair" onClick={() => setPairIndex(index)}>
+              <span>{pair.pair.map((word, i) => <span key={`${word}-${i}`}><span className="vi">{word}</span>{i < pair.pair.length - 1 && <span className="vs">vs</span>}</span>)}</span>
+              {pair.zh.map((zh, i) => <span className="sr-only" key={`${zh}-${i}`}>{zh}</span>)}
+              <Icon name="play" size={17} />
+            </button>
+          ))}
+        </div>
+        <Popover open={pairIndex !== null} onClose={() => setPairIndex(null)} label="最小对立体听辨" className="pair-popover">
+          {pairIndex !== null && MINIMAL_PAIRS[pairIndex] && (
             <div>
-              <strong>记忆钩子：</strong>ma（平·鬼）→ má（锐·妈妈）→ mà（玄·但是）→ mả（问·坟墓）→ mã（跌·马）→ mạ（重·秧苗）。同一个音节，六个调六个意思。
+              <span className="eyebrow">最小对立体</span><h3>{MINIMAL_PAIRS[pairIndex].point}</h3>
+              <div className="pair-listen-grid">{MINIMAL_PAIRS[pairIndex].pair.map((word, i) => (
+                <div className="pair-word" key={`${word}-${i}`}><span className="vi">{word}</span><span>{MINIMAL_PAIRS[pairIndex].zh[i]}</span><SpeakButton text={word} size={44} /></div>
+              ))}</div>
+              <div className="pair-nav"><button className="icon-btn" aria-label="上一组" onClick={() => setPairIndex((pairIndex + MINIMAL_PAIRS.length - 1) % MINIMAL_PAIRS.length)}><Icon name="back" /></button><button className="icon-btn" aria-label="下一组" onClick={() => setPairIndex((pairIndex + 1) % MINIMAL_PAIRS.length)}><Icon name="arrow" /></button></div>
             </div>
-          </div>
-        </div>
+          )}
+        </Popover>
       </section>
 
-      {/* 29 字母 */}
-      <section className="section">
-        <div className="section-head">
-          <h2>29 个字母</h2>
-        </div>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))', gap: 14 }}>
-          {ALPHABET.map((a) => (
-            <SpeakCard key={a.letter} title={a.letter} text={a.name} padding={14} titleSize={22}>
-              <div className="muted" style={{ fontSize: 13 }}>
-                <div>名称 <span className="vi">{a.name}</span> · {a.ipa}</div>
-                <div>近似：{a.zhApprox}</div>
-                {a.note && <div style={{ color: 'var(--orange-deep)', marginTop: 4 }}>※ {a.note}</div>}
-              </div>
-            </SpeakCard>
-          ))}
-        </div>
-      </section>
-
-      {/* 跟读录音 */}
-      <ShadowingRecorder />
-
-      {/* 易混音：声母、韵母与最小对立体合并 */}
-      <section className="section">
-        <div className="section-head">
-          <h2>易混音</h2>
-        </div>
-        {[...CONSONANT_GROUPS, ...VOWEL_GROUPS].map((g) => (
-          <div key={g.title} style={{ marginBottom: 20 }}>
-            <h3 style={{ fontSize: 18, marginBottom: 12 }}>{g.title}</h3>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(250px, 1fr))', gap: 16 }}>
-              {g.items.map((s) => (
-                <SpeakCard key={s.sound} title={s.sound} text={s.example.vi}>
-                  <div style={{ fontSize: 14 }}>
-                    <span className="muted">{s.ipa}</span> · {s.zhApprox}
-                  </div>
-                  <div className="mt8" style={{ fontSize: 14 }}>
-                    <span className="vi" style={{ fontWeight: 700 }}>{s.example.vi}</span> — {s.example.zh}
-                  </div>
-                  {s.note && <div className="muted mt8" style={{ fontSize: 13, color: 'var(--orange-deep)' }}>※ {s.note}</div>}
-                </SpeakCard>
-              ))}
-            </div>
-          </div>
+      <section className="section sound-groups">
+        {[...CONSONANT_GROUPS, ...VOWEL_GROUPS].map((group) => (
+          <div className="sound-group" key={group.title}><h3>{group.title}</h3><div>{group.items.map((item) => (
+            <div className="sound-chip" key={item.sound}><span className="vi">{item.sound}</span><SpeakButton text={item.example.vi} size={29} /><span className="vi">{item.example.vi}</span><span>{item.example.zh}</span></div>
+          ))}</div></div>
         ))}
-        <div>
-          <h3 style={{ fontSize: 18, marginBottom: 12 }}>最小对立体</h3>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: 16 }}>
-            {MINIMAL_PAIRS.map((p, i) => (
-              <div key={i} className="card" style={{ padding: 16 }}>
-                <div className="flex spread gap12" style={{ alignItems: 'center' }}>
-                  <div style={{ textAlign: 'center', flex: 1 }}>
-                    <div className="vi" style={{ fontWeight: 800, fontSize: 20 }}>{p.pair[0]}</div>
-                    <div className="muted" style={{ fontSize: 13 }}>{p.zh[0]}</div>
-                  </div>
-                  <span className="muted">vs</span>
-                  <div style={{ textAlign: 'center', flex: 1 }}>
-                    <div className="vi" style={{ fontWeight: 800, fontSize: 20 }}>{p.pair[1]}</div>
-                    <div className="muted" style={{ fontSize: 13 }}>{p.zh[1]}</div>
-                  </div>
-                </div>
-                <div className="flex spread mt12">
-                  <span className="muted" style={{ fontSize: 13 }}>{p.point}</span>
-                  <div className="flex gap8">
-                    <SpeakButton text={p.pair[0]} size={28} />
-                    <SpeakButton text={p.pair[1]} size={28} />
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
       </section>
 
-      {/* 标调规则 */}
       <section className="section">
-        <div className="section-head"><h2>标调规则</h2></div>
-        <div style={{ display: 'grid', gap: 16 }}>
-          {TONE_RULES.map((r) => (
-            <div key={r.title} className="card">
-              <h3 style={{ marginBottom: 8 }}>{r.title}</h3>
-              <p>{r.body}</p>
-              {r.examples && (
-                <div className="flex gap12 wrap mt12">
-                  {r.examples.map((ex, i) => (
-                    <span key={i} className="chip chip-sky" style={{ fontSize: 14 }}>
-                      <span className="vi" style={{ fontWeight: 700 }}>{ex.vi}</span> {ex.zh}
-                    </span>
-                  ))}
-                </div>
-              )}
-            </div>
-          ))}
-        </div>
+        <div className="section-heading-row"><h2>标调规则</h2><span className="section-symbol vi">ê ư ơ</span></div>
+        <div className="rule-cards">{TONE_RULES.map((rule, index) => (
+          <button type="button" className="rule-card" key={rule.title} onClick={() => setRuleIndex(index)}>
+            <span className="rule-index">0{index + 1}</span><h3>{rule.title}</h3>
+            <div>{rule.examples?.map((example) => <span className="vi" key={example.vi}>{example.vi}</span>)}</div><Icon name="arrow" />
+          </button>
+        ))}</div>
+        <Popover open={ruleIndex !== null} onClose={() => setRuleIndex(null)} label="标调规则" className="rule-popover">
+          {ruleIndex !== null && TONE_RULES[ruleIndex] && <><h3>{TONE_RULES[ruleIndex].title}</h3><p>{TONE_RULES[ruleIndex].body}</p><div className="rule-examples">{TONE_RULES[ruleIndex].examples?.map((example) => <span key={example.vi}><span className="vi">{example.vi}</span><span>{example.zh}</span></span>)}</div></>}
+        </Popover>
       </section>
+      <ShadowingRecorder />
+      <Link to="/practice?mode=untoned" className="btn btn-primary pronunciation-cta">练一组声调 <Icon name="arrow" size={19} /></Link>
     </div>
   );
 }
