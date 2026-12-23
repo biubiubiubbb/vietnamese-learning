@@ -32,4 +32,8 @@ jobs:
         run: npm ci
 
       - name: Verify
+        env:
+          # CI 的 checkout 是 detached HEAD，本就不触发会话隔离守卫；
+          # 显式设置以表明「CI 明确豁免 shared-main 检查」，而非依赖隐式行为。
+          VIET_ALLOW_SHARED_MAIN: "1"
         run: bash scripts/verify.sh

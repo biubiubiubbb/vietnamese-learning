@@ -33,6 +33,17 @@
 
 按功能查验证入口见 `docs/feature-map/README.md`；本地起停服务、单条检查、数据库体检与常见故障排查见 `.claude/skills/verify-viet/SKILL.md` 与 `node scripts/control-viet.mjs --help`。
 
+## 会话隔离（硬规则）
+
+每个 AI 会话开始工作前，**必须**先用 `node scripts/session-start.mjs <任务名>` 开一个独立 git worktree（分支 `session/<slug>`，目录 `<repo父目录>/workspaces/<repo名>/<slug>`），在新 worktree 里改代码、跑 `bash scripts/verify.sh`。主工作区的 `main` 只用于合并与干净的只读查看，**禁止**在共享主检出上边改边跑全量验证。
+
+- 这是结构性强制，不是口头约定：`bash scripts/verify.sh` 第一步跑 `node scripts/session-guard.mjs`，检测到「在 main 分支且工作区有未提交改动」会直接 FAIL 并提示开独立会话；`scripts/check-structure.mjs` 的 `session-isolation-enforced` 规则保证守卫已接入、四个 session 脚本齐备。
+- 主检出 main 干净时跑验证是允许的（主人只读验证）；带脏改动跑验证才 FAIL。CI 的 checkout 是 detached HEAD，本就不触发守卫，CI workflow 里显式设了 `VIET_ALLOW_SHARED_MAIN=1` 表明豁免。主人确需在主检出临时验证时也可显式 `VIET_ALLOW_SHARED_MAIN=1 bash scripts/verify.sh`。
+- `session-start.mjs` 用法：`--base origin/main` 换基线、`--agent claude` 创建后后台启动 claude（日志落 `<worktree>/.session-claude.log`）、`--install` 让脚本代劳 `npm install`（默认跳过只打印提示）、`--dry-run` 只打印将执行的命令。检测到 Orca CLI 可用时会额外打印等价的 `orca worktree create ...` 推荐命令（Orca 接管会话管理与端口归属）。
+- 查看所有会话 worktree：`node scripts/session-list.mjs`（路径、分支、HEAD、是否脏、最后提交时间、是否已并入 main）。
+- 清理：`node scripts/session-clean.mjs`（默认 dry-run，`--apply` 才真删）只删「已合并进 main 且工作区干净」的 session worktree，其余一律跳过并说明原因；不会删当前所在的 worktree。
+- 同名 worktree/分支已存在时 `session-start.mjs` 会报错并提示如何复用，不会静默复用。
+
 ## 部署前检查
 
 - `node scripts/preflight.mjs`：按生产标准检查 `JWT_SECRET`（必须存在且不是 `mobile-dev-secret`）、`ADMIN_PASSWORD`（未设置会明确报弱默认 `admin123`）、`CORS_ORIGINS`（未设置会列出默认只放行的本机来源）、`MOBILE_*_LIMIT_PER_HOUR`（必须为正整数）、数据库文件与构建产物。逐项输出 `[PASS]` / `[FAIL]` / `[WARN]`，最后一行 `PREFLIGHT PASSED` 或 `PREFLIGHT FAILED`，有 FAIL 时退出码非 0。
