@@ -507,3 +507,21 @@ harness 报红能力验证（均为临时改动，已还原）：
   - 临时把 mobile web smoke 改回**并发启动**跑一轮（跑完还原）：11 项检查全过、无 `database is locked`；串行启动同样 11 项全过。
   - 负对照：临时去掉 `PRAGMA busy_timeout` 并重建 dist 后再并发启动，锁竞争没有稳定复现（竞态本来就看谁先拿到锁），所以以单元测试层的确定性用例（上面第 ② 条）作为「没有 busy_timeout 就会报错」的证据。
   - Node 26 与 Node 24 各跑一次完整 `bash scripts/verify.sh`，两版末行都是 `VERIFY PASSED`。
+
+## 22. 第十三轮：每个 AI 会话自动使用独立 git worktree（会话隔离）
+
+- 背景：主工作区 `/Users/qin.qin/orca/vietnamese-learning`（main 分支）上有 4 个 claude 会话同时共享同一个检出，一边改代码一边跑全量验证，互相踩。主人明确要求：加机制让每个会话自动用独立 worktree。对应 pstack 原则 separate-before-serializing-shared-state（先消除共享可变状态，只在合并边界串行化）与 instructions-and-conventions-are-not-concurrency-control（不能只写一段 AGENTS.md 文字就完事，必须有结构性强制）。本项目只有一个使用者（主人本人），明确不做多用户锁 / 会话协调中心之类的过度设计。
+- 方案（三层，机器可检 + 运行时强制 + 文档约定）：
+  1. 会话入口脚本 `scripts/session-start.mjs`（Node 内置模块，无新依赖）：`node scripts/session-start.mjs <任务名> [--base origin/main] [--agent claude|none] [--prompt '...'] [--install] [--dry-run]`。校验仓库根、任务名转 slug、无同名 worktree/分支；`git fetch origin` 后以 `origin/main` 为基创建 worktree，路径 `<repo父目录>/workspaces/<repo名>/<slug>`、分支 `session/<slug>`；默认只打印进入方式（cd + 建议命令），`--agent claude` 时才 detached spawn 启动 claude（日志落 `<worktree>/.session-claude.log`，打印 pid 与日志路径）；`--dry-run` 只打印将执行的命令；检测到 Orca CLI 可用时额外打印等价 `orca worktree create ...` 推荐命令。
+  2. 注册表与清理：`scripts/session-list.mjs`（列出所有 `session/*` worktree 的路径、分支、HEAD、是否脏、最后提交时间、是否已并入 main），`scripts/session-clean.mjs`（只删「已合并进 main 且工作区干净」的，其余跳过并说明原因；默认 dry-run，`--apply` 才真删；不删当前所在 worktree）。
+  3. 结构性强制：`bash scripts/verify.sh` 第一步跑 `node scripts/session-guard.mjs`——`git rev-parse --abbrev-ref HEAD` 为 `main` 且 `git status --porcelain` 非空即 FAIL 并提示开独立会话。区分「main 上干净地跑验证」（允许，主人只读验证）与「main 上带脏改动跑验证」（禁止）。豁免：CI 的 detached HEAD 本就不触发，CI workflow 显式设 `VIET_ALLOW_SHARED_MAIN=1`；主人确需临时在主检出验证时也可显式 `VIET_ALLOW_SHARED_MAIN=1`。
+- 取舍（判断「main 带脏即 FAIL」是否误伤）：默认按任务要求实现，因为 ① 主检出本来就只应用于合并与只读查看，带脏改动跑全量验证正是要消灭的互踩场景；② 干净验证、独立 worktree、CI、显式豁免四条路都畅通，不会卡住正常流程；③ `VIET_ALLOW_SHARED_MAIN=1` 提供了随时可突破的口子，误伤成本很低。判定逻辑抽成纯函数 `evaluateSharedMainGuard({branch, dirty, allow})`，先用反例测试锁定「main+脏→FAIL、main+净→允许、非 main→允许、detached HEAD→允许、allow→允许」五条再实现。
+- 结构规则第 19 条 `session-isolation-enforced`：静态检查 verify.sh 已调用 session-guard、四个 session 脚本齐备、CI workflow 显式设了豁免变量、AGENTS.md 有「会话隔离」小节。为此把 `no-git-history-in-tests` 的 skip 集合加上四个 session 脚本（它们读 `git log`/`git merge-base` 是 worktree 管理的功能，不是测试依赖历史对象）。
+- 文档：AGENTS.md 增补「会话隔离（硬规则）」小节；本节记录背景、方案、取舍、验证。
+- 验证：见 decisions.tsv 第十三轮行与本任务报告——session-start 的 dry-run / 真实创建 / 重复创建报错、session-list、session-clean 的 dry-run 都真跑；Node 24 与 Node 26 各跑一次 `bash scripts/verify.sh` 全绿；真实创建的测试 worktree 用完清理，不留垃圾。
+
+## 23. 第十四轮：Chrome 已输出 DOM 时的 web smoke 环境抖动
+
+- 对照：rebase 后的 `045552f` 与纯 `origin/main`（`1433603`）各连续跑 3 次 `node scripts/smoke-web.mjs`，均在 load average 28–31 下通过；原失败是已拿到完整 admin DOM，却因 Chrome 退出码 2 与 `Teardown watchdog expired; recording dump and terminating.` 被抛错。判定为环境抖动，不是 rebase 引入的页面回归。
+- 修复：`scripts/smoke-web.mjs` 的 `dumpDom` 对每次调用最多尝试 3 次。即使 Chrome 非零退出，只要 stdout 是完整 DOM（`<html>` 至末尾 `</html>`，无 Chrome `ERR_*` 错误页标记）就继续交给原有页面断言；DOM 为空、截断或错误页仍失败并重试，3 次后抛错。每次重试使用独立 Chrome profile，避免前次进程影响下次运行。
+- 检出能力不降低：web 首页仍必须出现品牌、访客入口、复习入口、声调入口和来自真实 API 的单元/课次标题；admin 登录页仍必须出现品牌标题。`scripts/smoke-web.test.mjs` 覆盖「非零退出但完整 DOM 成功」「截断/空白/错误页失败」「有限重试后成功」「正常退出但截断仍失败」。

@@ -7,6 +7,9 @@ step() {
   echo "==> $1"
 }
 
+step "session isolation guard"
+node scripts/session-guard.mjs
+
 step "typecheck"
 npm run typecheck
 

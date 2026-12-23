@@ -383,6 +383,38 @@ test('db-client-single-source 拦截在共享客户端之外直接 new DatabaseS
   });
 });
 
+test('session-isolation-enforced 要求 verify.sh 调用 session-guard 且四个 session 脚本齐全', () => {
+  withRepo({
+    'scripts/verify.sh': '#!/bin/bash\nnpm test\nnode scripts/check-structure.mjs\n',
+    'scripts/session-guard.mjs': 'export const x = 1;\n',
+    'scripts/session-start.mjs': 'export const x = 1;\n',
+    'scripts/session-list.mjs': 'export const x = 1;\n',
+    'scripts/session-clean.mjs': 'export const x = 1;\n',
+    '.github/workflows/ci.yml': 'name: CI\nsteps:\n  - run: bash scripts/verify.sh\n',
+    'AGENTS.md': '# 约定\n',
+  }, (dir) => {
+    const violations = violationsOf(dir, 'session-isolation-enforced');
+    // verify.sh 没调用 session-guard、CI 没设豁免变量、AGENTS.md 没会话隔离小节 → 3 处
+    assert.equal(violations.length, 3);
+    const files = violations.map((item) => item.file).sort();
+    assert.deepEqual(files, ['.github/workflows/ci.yml', 'AGENTS.md', 'scripts/verify.sh']);
+  });
+});
+
+test('session-isolation-enforced 在守卫接入 + 脚本齐全 + CI 豁免 + 文档齐备时放行', () => {
+  withRepo({
+    'scripts/verify.sh': '#!/bin/bash\nnode scripts/session-guard.mjs\nnpm test\n',
+    'scripts/session-guard.mjs': 'export const x = 1;\n',
+    'scripts/session-start.mjs': 'export const x = 1;\n',
+    'scripts/session-list.mjs': 'export const x = 1;\n',
+    'scripts/session-clean.mjs': 'export const x = 1;\n',
+    '.github/workflows/ci.yml': 'name: CI\nsteps:\n  - run: bash scripts/verify.sh\n    env:\n      VIET_ALLOW_SHARED_MAIN: "1"\n',
+    'AGENTS.md': '# 约定\n\n## 会话隔离（硬规则）\n- 必须独立 worktree\n',
+  }, (dir) => {
+    assert.deepEqual(violationsOf(dir, 'session-isolation-enforced'), []);
+  });
+});
+
 test('当前仓库通过全部结构规则', () => {
   const result = checkRepo(ROOT);
   assert.deepEqual(result.violations, []);

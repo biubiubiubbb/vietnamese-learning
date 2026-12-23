@@ -552,7 +552,16 @@ const RULES = [
     description: '测试与脚本不得依赖 git 历史对象（CI 是浅克隆，fetch-depth 1）：需要历史样本就固化成 scripts/fixtures/ 夹具',
     check({ rootDir }) {
       const violations = [];
-      const skip = new Set(['scripts/check-structure.mjs', 'scripts/check-structure.test.mjs']);
+      const skip = new Set([
+        'scripts/check-structure.mjs',
+        'scripts/check-structure.test.mjs',
+        // 会话隔离工具本身要读分支/合并状态（git log/merge-base 等）来管理 worktree，
+        // 这是它们的功能而非「测试依赖历史对象」，故豁免。
+        'scripts/session-guard.mjs',
+        'scripts/session-start.mjs',
+        'scripts/session-list.mjs',
+        'scripts/session-clean.mjs',
+      ]);
       const pattern = /\bgit\b[^\n]{0,60}?\b(show|log|cat-file|rev-list|blame|diff-tree)\b/;
       const walk = (dir) => {
         if (!fs.existsSync(dir)) return;
@@ -746,6 +755,59 @@ const RULES = [
               message: `发现调试输出 ${match[0]}`,
             });
           }
+        });
+      }
+      return violations;
+    },
+  },
+  {
+    id: 'session-isolation-enforced',
+    description: '每个 AI 会话必须用独立 worktree：verify.sh 必须接入 session-guard、四个 session 脚本必须齐备、CI 显式豁免、AGENTS.md 有会话隔离小节',
+    check({ rootDir }) {
+      const violations = [];
+      const read = (rel) => {
+        const full = path.join(rootDir, rel);
+        return fs.existsSync(full) ? fs.readFileSync(full, 'utf8') : null;
+      };
+      // 1) verify.sh 第一步必须调用会话隔离守卫（运行时 git 状态检查在那里面）
+      const verify = read('scripts/verify.sh');
+      if (verify !== null && !/session-guard\.mjs/.test(verify)) {
+        violations.push({
+          rule: this.id,
+          file: 'scripts/verify.sh',
+          line: 1,
+          message: 'verify.sh 必须先运行 node scripts/session-guard.mjs，拦下「在 main 上带脏改动跑全量验证」',
+        });
+      }
+      // 2) 四个会话隔离脚本必须存在
+      for (const script of ['session-guard', 'session-start', 'session-list', 'session-clean']) {
+        if (!fs.existsSync(path.join(rootDir, `scripts/${script}.mjs`))) {
+          violations.push({
+            rule: this.id,
+            file: `scripts/${script}.mjs`,
+            line: 1,
+            message: '缺少会话隔离脚本，每个 AI 会话应能用 scripts/session-start.mjs 开独立 worktree',
+          });
+        }
+      }
+      // 3) CI workflow 必须显式设置豁免变量（CI checkout 是 detached HEAD，本就不触发守卫，但显式设置可自我说明）
+      const ci = read('.github/workflows/ci.yml');
+      if (ci !== null && !/VIET_ALLOW_SHARED_MAIN/.test(ci)) {
+        violations.push({
+          rule: this.id,
+          file: '.github/workflows/ci.yml',
+          line: 1,
+          message: 'CI workflow 的 Verify 步骤必须显式设置 VIET_ALLOW_SHARED_MAIN=1 以明确豁免会话隔离守卫',
+        });
+      }
+      // 4) AGENTS.md 必须记录「会话隔离」硬规则
+      const agents = read('AGENTS.md');
+      if (agents !== null && !/会话隔离/.test(agents)) {
+        violations.push({
+          rule: this.id,
+          file: 'AGENTS.md',
+          line: 1,
+          message: 'AGENTS.md 必须包含「会话隔离」硬规则小节，说明每个 AI 会话先用 scripts/session-start.mjs 开独立 worktree',
         });
       }
       return violations;
