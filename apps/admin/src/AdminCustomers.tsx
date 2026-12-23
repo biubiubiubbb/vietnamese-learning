@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   AdminPage,
@@ -46,22 +46,21 @@ export default function AdminCustomers() {
   const [confirm, setConfirm] = useState<{ row: CustomerListRow; status: 'normal' | 'disabled' } | null>(null);
   const [busy, setBusy] = useState(false);
   const notice = useNotice();
+  const searchTimerRef = useRef<number | null>(null);
+  const searchDraftRef = useRef(searchDraft);
+  searchDraftRef.current = searchDraft;
 
   useEffect(() => {
     setSearchDraft(q);
   }, [q]);
 
-  useEffect(() => {
-    setLoading(true);
-    setError('');
-    customerApi
-      .list({ q, status, page })
-      .then(setData)
-      .catch((e) => setError(e.message))
-      .finally(() => setLoading(false));
-  }, [q, status, page]);
+  const clearSearchTimer = () => {
+    if (searchTimerRef.current !== null) window.clearTimeout(searchTimerRef.current);
+    searchTimerRef.current = null;
+  };
 
   const updateParams = (next: { q?: string; status?: string; page?: number }) => {
+    clearSearchTimer();
     const search = new URLSearchParams();
     const nextQ = next.q ?? q;
     const nextStatus = next.status ?? status;
@@ -72,7 +71,39 @@ export default function AdminCustomers() {
     setParams(search);
   };
 
-  const submitSearch = () => updateParams({ q: searchDraft.trim(), page: 1 });
+  useEffect(() => () => clearSearchTimer(), []);
+
+  const changeSearch = (value: string) => {
+    setSearchDraft(value);
+    clearSearchTimer();
+    searchTimerRef.current = window.setTimeout(() => {
+      const search = new URLSearchParams(params);
+      const nextQuery = searchDraftRef.current.trim();
+      if (nextQuery) search.set('q', nextQuery);
+      else search.delete('q');
+      search.delete('page');
+      searchTimerRef.current = null;
+      setParams(search, { replace: true });
+    }, 300);
+  };
+
+  const clearSearch = () => {
+    clearSearchTimer();
+    setSearchDraft('');
+    updateParams({ q: '', page: 1 });
+  };
+
+  useEffect(() => {
+    let current = true;
+    setLoading(true);
+    setError('');
+    customerApi
+      .list({ q, status, page })
+      .then((next) => { if (current) setData(next); })
+      .catch((e: Error) => { if (current) setError(e.message); })
+      .finally(() => { if (current) setLoading(false); });
+    return () => { current = false; };
+  }, [q, status, page]);
 
   const toggleStatus = async () => {
     if (!confirm) return;
@@ -104,24 +135,22 @@ export default function AdminCustomers() {
         <div className="admin-toolbar">
           <TextInput
             value={searchDraft}
-            onChange={setSearchDraft}
+            onChange={changeSearch}
             type="search"
             placeholder="按用户名搜索"
-            onKeyDown={(event) => { if (event.key === 'Enter') submitSearch(); }}
           />
-          <Select value={status} onChange={(value) => updateParams({ status: value, page: 1 })} options={STATUS_OPTIONS} />
-          <Button variant="primary" onClick={submitSearch}><Icon name="search" />搜索</Button>
-          {q && <Button variant="ghost" onClick={() => updateParams({ q: '', page: 1 })}>清除搜索</Button>}
+          <Select value={status} onChange={(value) => updateParams({ status: value, page: 1 })} options={STATUS_OPTIONS} label="客户状态" />
+          {(q || searchDraft) && <IconButton icon="close" label="清除搜索" onClick={clearSearch} />}
         </div>
 
-        {loading ? (
+        {loading && !data ? (
           <Loading />
         ) : !data || data.users.length === 0 ? (
           <Empty>
             {q || status ? '没有符合条件的客户' : '还没有客户注册'}
             {(q || status) && (
               <div className="admin-trash-empty-action">
-                <Button onClick={() => { setSearchDraft(''); updateParams({ q: '', status: '', page: 1 }); }}>清除筛选</Button>
+                <Button onClick={() => { clearSearch(); updateParams({ status: '', page: 1 }); }}>清除筛选</Button>
               </div>
             )}
           </Empty>

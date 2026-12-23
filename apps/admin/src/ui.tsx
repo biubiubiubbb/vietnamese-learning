@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type Ref } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode, type Ref } from 'react';
 import { createPortal } from 'react-dom';
 
 export function AdminPage({
@@ -136,19 +136,185 @@ export function Select({
   value,
   onChange,
   options,
+  label,
 }: {
   value: string;
   onChange: (value: string) => void;
   options: Array<{ value: string; label: string }>;
+  label?: string;
 }) {
+  const [open, setOpen] = useState(false);
+  const [activeIndex, setActiveIndex] = useState(0);
+  const [position, setPosition] = useState({ top: 0, left: 0, width: 0 });
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const menuId = useId();
+  const restoreFocusRef = useRef(true);
+  const optionsRef = useRef(options);
+  const onChangeRef = useRef(onChange);
+  const activeIndexRef = useRef(activeIndex);
+  const focusedIndexRef = useRef(activeIndex);
+  optionsRef.current = options;
+  onChangeRef.current = onChange;
+  activeIndexRef.current = activeIndex;
+  const selectedIndex = options.findIndex((option) => option.value === value);
+  const selected = selectedIndex >= 0 ? options[selectedIndex] : options[0];
+  const selectedLabel = selected?.label ?? '请选择';
+  const openMenu = (index = Math.max(0, selectedIndex)) => {
+    setActiveIndex(index);
+    setOpen(true);
+  };
+  const choose = (index: number) => {
+    const option = options[index];
+    if (!option) return;
+    onChange(option.value);
+    setOpen(false);
+  };
+
+  useLayoutEffect(() => {
+    if (!open) return;
+    const updatePosition = () => {
+      const rect = triggerRef.current?.getBoundingClientRect();
+      const height = menuRef.current?.offsetHeight ?? 0;
+      if (rect) setPosition({
+        top: Math.max(10, Math.min(rect.bottom + 6, window.innerHeight - height - 10)),
+        left: Math.max(10, Math.min(rect.left, window.innerWidth - Math.max(rect.width, 140) - 10)),
+        width: rect.width,
+      });
+    };
+    updatePosition();
+    const frame = window.requestAnimationFrame(updatePosition);
+    const closeOnOutside = (event: MouseEvent) => {
+      const target = event.target;
+      if (!(target instanceof Node)) return;
+      if (!triggerRef.current?.contains(target) && !menuRef.current?.contains(target)) setOpen(false);
+    };
+    const closeOnViewportChange = () => setOpen(false);
+    const handleKey = (event: globalThis.KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        event.stopPropagation();
+        setOpen(false);
+        return;
+      }
+      if (event.key === 'Tab') {
+        const option = optionsRef.current[focusedIndexRef.current];
+        if (option) onChangeRef.current(option.value);
+        restoreFocusRef.current = false;
+        setOpen(false);
+        window.requestAnimationFrame(() => {
+          const controls = Array.from(document.querySelectorAll<HTMLElement>('a[href], button:not(:disabled), input:not(:disabled), textarea:not(:disabled), [tabindex="0"]')).filter((element) => element.getClientRects().length && !element.closest('[inert]'));
+          const current = controls.indexOf(triggerRef.current as HTMLElement);
+          controls[current + (event.shiftKey ? -1 : 1)]?.focus({ preventScroll: true });
+        });
+        return;
+      }
+      if (!optionsRef.current.length) return;
+      const currentOptions = optionsRef.current;
+      let next: number | undefined;
+      if (event.key === 'ArrowDown') next = (activeIndexRef.current + 1) % currentOptions.length;
+      else if (event.key === 'ArrowUp') next = (activeIndexRef.current - 1 + currentOptions.length) % currentOptions.length;
+      else if (event.key === 'Home') next = 0;
+      else if (event.key === 'End') next = currentOptions.length - 1;
+      else if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault();
+        const option = currentOptions[activeIndexRef.current];
+        if (option) onChangeRef.current(option.value);
+        setOpen(false);
+        return;
+      }
+      if (next === undefined) return;
+      event.preventDefault();
+      setActiveIndex(next);
+    };
+    document.addEventListener('mousedown', closeOnOutside);
+    document.addEventListener('keydown', handleKey);
+    window.addEventListener('resize', closeOnViewportChange);
+    window.addEventListener('scroll', closeOnViewportChange, true);
+    return () => {
+      window.cancelAnimationFrame(frame);
+      document.removeEventListener('mousedown', closeOnOutside);
+      document.removeEventListener('keydown', handleKey);
+      window.removeEventListener('resize', closeOnViewportChange);
+      window.removeEventListener('scroll', closeOnViewportChange, true);
+      if (restoreFocusRef.current) triggerRef.current?.focus({ preventScroll: true });
+      restoreFocusRef.current = true;
+    };
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    const option = menuRef.current?.children[activeIndex];
+    if (option instanceof HTMLElement) {
+      option.focus({ preventScroll: true });
+      focusedIndexRef.current = activeIndex;
+      option.scrollIntoView({ block: 'nearest' });
+    }
+  }, [activeIndex, open]);
+
+  const menuStyle: CSSProperties = {
+    top: position.top,
+    left: position.left,
+    minWidth: position.width,
+    maxWidth: `calc(100vw - ${position.left + 10}px)`,
+    visibility: position.width ? 'visible' : 'hidden',
+  };
+
   return (
-    <select className="admin-input" value={value} onChange={(event) => onChange(event.target.value)}>
-      {options.map((option) => (
-        <option key={option.value} value={option.value}>
-          {option.label}
-        </option>
-      ))}
-    </select>
+    <div className={`admin-select${open ? ' is-open' : ''}`}>
+      <button
+        ref={triggerRef}
+        type="button"
+        tabIndex={open ? -1 : 0}
+        className="admin-select-trigger admin-input"
+        aria-label={label ?? selectedLabel}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-controls={open ? menuId : undefined}
+        onClick={() => { if (open) setOpen(false); else openMenu(); }}
+        onKeyDown={(event) => {
+          if (!options.length || open) return;
+          if (event.key === 'ArrowDown' || event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            openMenu();
+          } else if (event.key === 'ArrowUp') {
+            event.preventDefault();
+            openMenu(options.length - 1);
+          } else if (event.key === 'Home') {
+            event.preventDefault();
+            openMenu(0);
+          } else if (event.key === 'End') {
+            event.preventDefault();
+            openMenu(options.length - 1);
+          }
+        }}
+      >
+        <span className="admin-select-value">{selectedLabel}</span>
+        <Icon name="chevron-down" className="admin-select-chevron" />
+      </button>
+      {open && createPortal(
+        <div ref={menuRef} id={menuId} className="admin-select-menu" role="listbox" aria-label={label ?? selectedLabel} aria-activedescendant={options[activeIndex] ? `${menuId}-${activeIndex}` : undefined} style={menuStyle}>
+          {options.map((option, index) => (
+            <button
+              key={option.value}
+              id={`${menuId}-${index}`}
+              type="button"
+              role="option"
+              aria-selected={option.value === value}
+              tabIndex={index === activeIndex ? 0 : -1}
+              className={`admin-select-option${option.value === value ? ' is-selected' : ''}${index === activeIndex ? ' is-active' : ''}`}
+              onFocus={() => { focusedIndexRef.current = index; }}
+              onMouseEnter={() => setActiveIndex(index)}
+              onClick={() => choose(index)}
+            >
+              <span className="admin-select-check" aria-hidden="true">{option.value === value && <Icon name="check" />}</span>
+              <span>{option.label}</span>
+            </button>
+          ))}
+        </div>,
+        document.body,
+      )}
+    </div>
   );
 }
 
@@ -243,6 +409,9 @@ export type IconName =
   | 'power'
   | 'refresh'
   | 'play'
+  | 'stop'
+  | 'microphone'
+  | 'volume-off'
   | 'restore'
   | 'more'
   | 'drag'
@@ -267,7 +436,12 @@ export type IconName =
   | 'tone'
   | 'pair'
   | 'rule'
-  | 'upload';
+  | 'upload'
+  | 'overview'
+  | 'customers'
+  | 'units'
+  | 'sentences'
+  | 'headphones';
 
 const ICON_PATHS: Record<IconName, ReactNode> = {
   up: <path d="M10 15V5M6 9l4-4 4 4" />,
@@ -280,6 +454,9 @@ const ICON_PATHS: Record<IconName, ReactNode> = {
   power: <><path d="M10 3v7" /><path d="M6.5 5.5a5.2 5.2 0 1 0 7 0" /></>,
   refresh: <><path d="M16 6.5A6.2 6.2 0 1 0 16.4 12" /><path d="M16 3.5v3.5h-3.5" /></>,
   play: <path d="M7 5l8 5-8 5z" />,
+  stop: <rect x="6" y="6" width="8" height="8" rx="1" />,
+  microphone: <><rect x="7" y="2.5" width="6" height="10" rx="3" /><path d="M4 10a6 6 0 0 0 12 0M10 16v2M7 18h6" /></>,
+  'volume-off': <><path d="M4 8h3l4-3v10l-4-3H4zM14 8l4 4M18 8l-4 4" /></>,
   restore: <><path d="M4 6v4h4" /><path d="M4.6 10a6 6 0 1 1 1.6 4.6" /></>,
   more: <><circle cx="4.6" cy="10" r="1.3" /><circle cx="10" cy="10" r="1.3" /><circle cx="15.4" cy="10" r="1.3" /></>,
   drag: <><circle cx="7" cy="6" r="1.1" /><circle cx="13" cy="6" r="1.1" /><circle cx="7" cy="10" r="1.1" /><circle cx="13" cy="10" r="1.1" /><circle cx="7" cy="14" r="1.1" /><circle cx="13" cy="14" r="1.1" /></>,
@@ -305,6 +482,11 @@ const ICON_PATHS: Record<IconName, ReactNode> = {
   pair: <><path d="M4 7h5M4 13h5M13 7h3M13 13h3" /><path d="M9 5l2 2-2 2M11 11l-2 2 2 2" /></>,
   rule: <><rect x="4" y="3.5" width="12" height="13" rx="1.5" /><path d="M7 7h6M7 10h6M7 13h4" /></>,
   upload: <path d="M10 14V4M6 8l4-4 4 4M4 16h12" />,
+  overview: <><rect x="3" y="3" width="5.5" height="5.5" rx="1" /><rect x="11.5" y="3" width="5.5" height="5.5" rx="1" /><rect x="3" y="11.5" width="5.5" height="5.5" rx="1" /><rect x="11.5" y="11.5" width="5.5" height="5.5" rx="1" /></>,
+  customers: <><circle cx="8" cy="7" r="3" /><path d="M2.5 16c.8-3 2.7-4.5 5.5-4.5s4.7 1.5 5.5 4.5M14 4.5a3 3 0 0 1 0 5.5M15 12c2 .5 3 2 3.5 4" /></>,
+  units: <><path d="M10 3 3 6.5l7 3.5 7-3.5zM3 10.5l7 3.5 7-3.5M3 14.5l7 3.5 7-3.5" /></>,
+  sentences: <path d="M4 5h12M4 10h8M4 15h12M7 15v3h7" />,
+  headphones: <><path d="M3.5 11a6.5 6.5 0 0 1 13 0v5h-3v-5h3M3.5 11v5h3v-5zM13.5 16v1.5" /></>,
 };
 
 export function Icon({ name, className = '' }: { name: IconName; className?: string }) {
@@ -407,57 +589,63 @@ export interface MenuItem {
 
 export function MoreMenu({ items, label = '更多操作' }: { items: MenuItem[]; label?: string }) {
   const [open, setOpen] = useState(false);
+  const [position, setPosition] = useState({ top: 0, right: 0 });
   const ref = useRef<HTMLDivElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!open) return;
-    const closeOnOutside = (event: MouseEvent) => {
-      if (ref.current && !ref.current.contains(event.target as Node)) setOpen(false);
+    const trigger = ref.current?.querySelector('button');
+    const updatePosition = () => {
+      const rect = trigger?.getBoundingClientRect();
+      const height = menuRef.current?.offsetHeight ?? 0;
+      const width = menuRef.current?.offsetWidth ?? 0;
+      if (rect) setPosition({
+        top: Math.max(10, Math.min(rect.bottom + 6, window.innerHeight - height - 10)),
+        right: Math.max(10, Math.min(window.innerWidth - rect.right, window.innerWidth - width - 10)),
+      });
     };
-    const closeOnEscape = (event: globalThis.KeyboardEvent) => {
+    updatePosition();
+    menuRef.current?.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus();
+    const closeOnOutside = (event: MouseEvent) => {
+      if (!ref.current?.contains(event.target as Node) && !menuRef.current?.contains(event.target as Node)) setOpen(false);
+    };
+    const closeOnViewportChange = () => setOpen(false);
+    const keydown = (event: globalThis.KeyboardEvent) => {
       if (event.key === 'Escape') setOpen(false);
+      if (event.key !== 'Tab') return;
+      const focusable = menuRef.current?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)');
+      if (!focusable?.length) { event.preventDefault(); return; }
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+      if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
     };
     document.addEventListener('mousedown', closeOnOutside);
-    document.addEventListener('keydown', closeOnEscape);
+    document.addEventListener('keydown', keydown);
+    window.addEventListener('resize', closeOnViewportChange);
+    window.addEventListener('scroll', closeOnViewportChange, true);
     return () => {
       document.removeEventListener('mousedown', closeOnOutside);
-      document.removeEventListener('keydown', closeOnEscape);
+      document.removeEventListener('keydown', keydown);
+      window.removeEventListener('resize', closeOnViewportChange);
+      window.removeEventListener('scroll', closeOnViewportChange, true);
+      trigger?.focus();
     };
   }, [open]);
 
   return (
     <div className="admin-more" ref={ref}>
-      <button
-        type="button"
-        className="admin-icon-btn admin-icon-btn-default"
-        aria-label={label}
-        title={label}
-        aria-haspopup="menu"
-        aria-expanded={open}
-        onClick={() => setOpen((value) => !value)}
-      >
+      <button type="button" className="admin-icon-btn admin-icon-btn-default" aria-label={label} title={label} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((value) => !value)}>
         <Icon name="more" />
       </button>
-      {open && (
-        <div className="admin-menu" role="menu">
-          {items.map((item) => (
-            <button
-              key={item.label}
-              type="button"
-              role="menuitem"
-              className={`admin-menu-item${item.tone === 'danger' ? ' danger' : ''}`}
-              disabled={item.disabled}
-              onClick={() => {
-                setOpen(false);
-                item.onSelect();
-              }}
-            >
-              {item.icon && <Icon name={item.icon} />}
-              <span>{item.label}</span>
-            </button>
-          ))}
-        </div>
-      )}
+      {open && createPortal(<div className="admin-menu" role="menu" aria-label={label} ref={menuRef} style={{ top: position.top, right: position.right }}>
+        {items.map((item) => (
+          <button key={item.label} type="button" role="menuitem" className={`admin-menu-item${item.tone === 'danger' ? ' danger' : ''}`} disabled={item.disabled} onClick={() => { setOpen(false); item.onSelect(); }}>
+            {item.icon && <Icon name={item.icon} />}<span>{item.label}</span>
+          </button>
+        ))}
+      </div>, document.body)}
     </div>
   );
 }

@@ -1,12 +1,16 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { api, apiUrl } from './api';
 import {
   AdminPage,
   Banner,
   Button,
+  ConfirmDialog,
+  Icon,
+  IconButton,
   Loading,
   Modal,
+  MoreMenu,
   Select,
   TextInput,
   useNotice,
@@ -72,139 +76,35 @@ function formatTime(seconds: number) {
   return `${mm}:${ss}`;
 }
 
-function FemaleIcon() {
-  return (
-    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
-      <circle cx="10" cy="8" r="5" />
-      <path d="M10 13v6M7 16h6" />
-    </svg>
-  );
+type Voice = 'female' | 'male' | 'human';
+
+function voiceStatus(asset: AudioAsset | null, voice: Voice) {
+  if (!asset) return voice === 'human' ? '未录制' : '待生成';
+  if (isGenerating(asset)) return '生成中';
+  if (isFailed(asset)) return '生成失败';
+  if (!asset.enabled) return '已停用';
+  return isReady(asset) ? '可试听' : '待生成';
 }
 
-function MaleIcon() {
-  return (
-    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
-      <circle cx="8" cy="11" r="5" />
-      <path d="M11.6 7.4L17 2M13 2h4v4" />
-    </svg>
-  );
-}
-
-function MicIcon() {
-  return (
-    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
-      <rect x="7" y="2" width="6" height="9" rx="3" />
-      <path d="M4 10a6 6 0 0 0 12 0M10 16v3" />
-    </svg>
-  );
-}
-
-function PlayIcon() {
-  return (
-    <svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
-      <path d="M6 3l10 7-10 7z" />
-    </svg>
-  );
-}
-
-function RefreshIcon() {
-  return (
-    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
-      <path d="M3 8a7 7 0 1 1 2 5" />
-      <path d="M3 3v5h5" />
-    </svg>
-  );
-}
-
-function SpeakerIcon() {
-  return (
-    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
-      <path d="M4 8h3l4-3v10l-4-3H4z" />
-      <path d="M14 7c1.2 1.6 1.2 4.4 0 6" />
-    </svg>
-  );
-}
-
-function VoiceBadge({ voice, asset }: { voice: 'female' | 'male' | 'human'; asset: AudioAsset | null }) {
+function VoicePreview({ voice, asset, playing, onPreview }: {
+  voice: Voice;
+  asset: AudioAsset | null;
+  playing: boolean;
+  onPreview: (asset: AudioAsset) => void;
+}) {
   const playable = isPlayable(asset);
-  const generating = isGenerating(asset);
-  const failed = isFailed(asset);
-  const tone = playable ? voice : 'off';
-  const label = asset
-    ? generating
-      ? `${VOICE_LABEL[voice]}生成中`
-      : failed
-        ? `${VOICE_LABEL[voice]}生成失败${asset.error ? `：${asset.error}` : ''}`
-        : playable
-          ? `${VOICE_LABEL[voice]}可用`
-          : `${VOICE_LABEL[voice]}已停用`
-    : voice === 'human'
-      ? '未录制'
-      : `${VOICE_LABEL[voice]}缺失`;
-
+  const status = voiceStatus(asset, voice);
   return (
-    <span className={`audio-voice audio-voice-${tone}`} title={label} aria-label={label}>
-      {voice === 'female' ? <FemaleIcon /> : voice === 'male' ? <MaleIcon /> : <MicIcon />}
-      {generating && <span className="audio-voice-ring" />}
-      {failed && <span className="audio-voice-dot" />}
-    </span>
-  );
-}
-
-function AudioSwitch({
-  on,
-  mid = false,
-  label,
-  disabled = false,
-  onClick,
-}: {
-  on: boolean;
-  mid?: boolean;
-  label: string;
-  disabled?: boolean;
-  onClick: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={on}
-      aria-label={label}
-      title={label}
-      className={`audio-switch${on ? ' on' : ''}${mid ? ' mid' : ''}`}
-      onClick={onClick}
-      disabled={disabled}
-    >
-      <SpeakerIcon />
-      <span className="audio-track"><span className="audio-knob" /></span>
-    </button>
-  );
-}
-
-function IconButton({
-  label,
-  tone = 'plain',
-  disabled = false,
-  onClick,
-  children,
-}: {
-  label: string;
-  tone?: 'plain' | 'female' | 'male' | 'human' | 'orange';
-  disabled?: boolean;
-  onClick: () => void;
-  children: ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      className={`audio-icon-btn audio-icon-btn-${tone}`}
-      aria-label={label}
-      title={label}
-      disabled={disabled}
-      onClick={onClick}
-    >
-      {children}
-    </button>
+    <div className={`audio-voice-control${playing ? ' is-playing' : ''}${isFailed(asset) ? ' has-error' : ''}`}>
+      <button type="button" className="audio-preview" disabled={!playable}
+        aria-label={playing ? `停止${VOICE_LABEL[voice]}` : `试听${VOICE_LABEL[voice]}`}
+        onClick={() => { if (asset) onPreview(asset); }}>
+        <span className="audio-preview-icon"><Icon name={playing ? 'stop' : playable ? 'play' : isGenerating(asset) ? 'clock' : 'volume-off'} /></span>
+        <span className="audio-preview-label">{VOICE_LABEL[voice]}</span>
+        {playing ? <span className="audio-equalizer" aria-hidden="true"><i /><i /><i /></span> : <span className={`audio-status${playable ? ' ready' : ''}`}>{status}</span>}
+      </button>
+      <span className="admin-sr-only" role="status">{playing ? `正在播放${VOICE_LABEL[voice]}` : ''}</span>
+    </div>
   );
 }
 
@@ -225,11 +125,14 @@ export default function AdminAudio() {
   const [blobUrl, setBlobUrl] = useState('');
   const [recording, setRecording] = useState<{ blob: Blob; mime: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [confirmingAll, setConfirmingAll] = useState(false);
+  const [previewingId, setPreviewingId] = useState<number | null>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const chunksRef = useRef<Blob[]>([]);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const previewRef = useRef<HTMLAudioElement | null>(null);
+  const previewGenerationRef = useRef(0);
   const notice = useNotice();
 
   const load = async (
@@ -263,13 +166,14 @@ export default function AdminAudio() {
   useEffect(() => { load(1); }, [status, pageSize, typeFilter]);
 
   useEffect(() => {
+    if (previewingId !== null || recordText !== null) return;
     const generating = rows.some((row) =>
       [row.female, row.male].some((asset) => isGenerating(asset)),
     );
     if (!generating) return;
     const timer = setInterval(() => { load(); }, 4000);
     return () => clearInterval(timer);
-  }, [rows, page, pageSize, status, typeFilter, query]);
+  }, [rows, page, pageSize, status, typeFilter, query, previewingId, recordText]);
 
   const search = () => {
     setPage(1);
@@ -284,16 +188,45 @@ export default function AdminAudio() {
     load(1, { q: '', type: '', status: '' });
   };
 
-  const preview = (asset: AudioAsset | null) => {
-    if (!asset) return;
-    if (previewRef.current) {
-      previewRef.current.pause();
-      previewRef.current = null;
+  const stopPreview = () => {
+    previewGenerationRef.current += 1;
+    const audio = previewRef.current;
+    previewRef.current = null;
+    if (audio) {
+      audio.onended = null;
+      audio.onerror = null;
+      audio.pause();
+      audio.removeAttribute('src');
+      audio.load();
     }
+    setPreviewingId(null);
+  };
+  const stopPreviewRef = useRef(stopPreview);
+  stopPreviewRef.current = stopPreview;
+
+  const preview = (asset: AudioAsset) => {
+    if (previewingId === asset.id) { stopPreview(); return; }
+    stopPreview();
+    const generation = previewGenerationRef.current;
     const audio = new Audio(apiUrl(`/api/admin/audio/${asset.id}/stream`));
     previewRef.current = audio;
-    audio.play().catch(() => notice.err('无法播放该音频'));
+    setPreviewingId(asset.id);
+    audio.onended = () => { if (previewRef.current === audio) stopPreview(); };
+    audio.onerror = () => {
+      if (previewRef.current !== audio) return;
+      stopPreview();
+      notice.err('音频加载失败，请重试');
+    };
+    void audio.play().catch((error: unknown) => {
+      if (previewGenerationRef.current !== generation || previewRef.current !== audio) return;
+      stopPreview();
+      notice.err(error instanceof DOMException && error.name === 'NotAllowedError'
+        ? '请先与页面交互，再点击试听'
+        : '无法播放该音频，请重试');
+    });
   };
+
+  useEffect(() => () => { stopPreviewRef.current(); }, []);
 
   const systemAssets = (row: AudioGroup) => [row.female, row.male].filter((asset): asset is AudioAsset => !!asset);
 
@@ -319,16 +252,6 @@ export default function AdminAudio() {
     }
   };
 
-  const toggleAsset = async (asset: AudioAsset | null) => {
-    if (!asset) return;
-    try {
-      await api.patch(`/api/admin/audio/${asset.id}`, { enabled: !asset.enabled });
-      notice.ok(`${VOICE_LABEL[asset.voice]}已${asset.enabled ? '停用' : '启用'}`);
-      await load();
-    } catch (e) {
-      notice.err((e as Error).message);
-    }
-  };
 
   const regenerateRow = async (row: AudioGroup) => {
     const voices = missingVoices(row);
@@ -343,6 +266,7 @@ export default function AdminAudio() {
   };
 
   const regenerateAll = async () => {
+    setConfirmingAll(false);
     setBusy(true);
     try {
       const result = await api.post<{ texts: number; queued: number }>('/api/admin/audio/regenerate-all');
@@ -369,10 +293,7 @@ export default function AdminAudio() {
   };
 
   const openRecorder = (text: string) => {
-    if (previewRef.current) {
-      previewRef.current.pause();
-      previewRef.current = null;
-    }
+    if (previewRef.current) stopPreview();
     cleanupRecording();
     setRecordText(text);
     setPhase('idle');
@@ -445,59 +366,30 @@ export default function AdminAudio() {
   return (
     <AdminPage
       title="音频管理"
-      actions={<Button onClick={regenerateAll} disabled={busy}>{busy ? '提交中…' : '重新生成音频'}</Button>}
+      actions={<Button onClick={() => setConfirmingAll(true)} loading={busy}><Icon name="refresh" />{busy ? '提交中…' : '重新生成音频'}</Button>}
     >
       {notice.notice && <Banner tone={notice.notice.tone}>{notice.notice.text}</Banner>}
       {error && <Banner tone="err">{error}</Banner>}
-      <div className="admin-toolbar">
-        <TextInput
-          value={query}
-          onChange={setQuery}
-          placeholder="搜索越南语或中文释义"
-          onKeyDown={(event) => { if (event.key === 'Enter') search(); }}
-        />
-        <Button onClick={search}>搜索</Button>
-        <div className="admin-seg" role="group" aria-label="内容类型">
-          {TYPE_OPTIONS.map((option) => (
-            <button
-              key={option.value || 'all'}
-              type="button"
-              className={`admin-seg-item${typeFilter === option.value ? ' on' : ''}`}
-              onClick={() => setTypeFilter(option.value)}
-            >
-              {option.label}
-            </button>
-          ))}
+      <div className="admin-toolbar audio-toolbar">
+        <div className="admin-search">
+          <Icon name="search" />
+          <TextInput value={query} onChange={setQuery} placeholder="搜索越南语或中文" onKeyDown={(event) => { if (event.key === 'Enter') search(); }} />
         </div>
-        <Select
-          value={status}
-          onChange={(value) => { setStatus(value); setPage(1); }}
-          options={[
-            { value: '', label: '全部状态' },
-            { value: 'pending', label: '待生成' },
-            { value: 'missing', label: '有缺失' },
-            { value: 'generating', label: '生成中' },
-            { value: 'failed', label: '失败' },
-            { value: 'disabled', label: '已停用' },
-          ]}
-        />
-        <Select
-          value={String(pageSize)}
-          onChange={(value) => { setPageSize(Number(value)); setPage(1); }}
-          options={[{ value: '20', label: '20 条/页' }, { value: '50', label: '50 条/页' }, { value: '100', label: '100 条/页' }]}
-        />
-        <span className="muted" style={{ fontSize: 12.5 }}>共 {total} 条内容</span>
+        <div className="admin-seg" role="group" aria-label="内容类型">
+          {TYPE_OPTIONS.map((option) => <button key={option.value || 'all'} type="button" className={`admin-seg-item${typeFilter === option.value ? ' on' : ''}`} aria-pressed={typeFilter === option.value} onClick={() => setTypeFilter(option.value)}>{option.label}</button>)}
+        </div>
+        <Select value={status} onChange={(value) => { setStatus(value); setPage(1); }} options={[{ value: '', label: '全部状态' }, { value: 'pending', label: '待生成' }, { value: 'missing', label: '有缺失' }, { value: 'generating', label: '生成中' }, { value: 'failed', label: '失败' }, { value: 'disabled', label: '已停用' }]} />
+        <span className="admin-result-count">{total} 条</span>
       </div>
 
       {loading ? <Loading /> : (
         <div className="admin-table-wrap">
           <table className="admin-table audio-table">
-            <thead><tr><th>内容</th><th>系统音</th><th>人声</th></tr></thead>
+            <thead><tr><th>内容</th><th>系统试听</th><th>人声</th><th aria-label="管理" /></tr></thead>
             <tbody>
               {rows.map((row) => {
                 const system = systemAssets(row);
                 const allOn = system.length > 0 && system.every((asset) => asset.enabled);
-                const mid = system.some((asset) => asset.enabled) && !allOn;
                 const voices = missingVoices(row);
                 const regenLabel = voices.length > 0
                   ? `补齐${voices.map((voice) => VOICE_LABEL[voice]).join('、')}`
@@ -516,72 +408,39 @@ export default function AdminAudio() {
                         </div>
                       </div>
                     </td>
+                    <td className="audio-preview-cell">
+                      <VoicePreview voice="female" asset={row.female} playing={previewingId === row.female?.id} onPreview={preview} />
+                      <VoicePreview voice="male" asset={row.male} playing={previewingId === row.male?.id} onPreview={preview} />
+                    </td>
                     <td>
-                      <div className="audio-line">
-                        <VoiceBadge voice="female" asset={row.female} />
-                        <VoiceBadge voice="male" asset={row.male} />
-                        <AudioSwitch
-                          on={allOn}
-                          mid={mid}
-                          label={allOn ? '系统音已启用' : mid ? '系统音部分启用' : '系统音已停用'}
-                          disabled={system.length === 0}
-                          onClick={() => toggleSystem(row)}
-                        />
-                      </div>
-                      <div className="audio-line audio-actions">
-                        <IconButton
-                          tone="female"
-                          label={isPlayable(row.female) ? '试听女声' : '女声不可用'}
-                          disabled={!isPlayable(row.female)}
-                          onClick={() => preview(row.female)}
-                        ><PlayIcon /></IconButton>
-                        <IconButton
-                          tone="male"
-                          label={isPlayable(row.male) ? '试听男声' : '男声不可用'}
-                          disabled={!isPlayable(row.male)}
-                          onClick={() => preview(row.male)}
-                        ><PlayIcon /></IconButton>
-                        <IconButton
-                          tone={voices.length > 0 ? 'orange' : 'plain'}
-                          label={regenLabel}
-                          disabled={voices.length === 0}
-                          onClick={() => regenerateRow(row)}
-                        ><RefreshIcon /></IconButton>
+                      <div className="admin-audio-human">
+                        <button
+                          type="button"
+                          className={`admin-audio-human-preview${previewingId === row.human?.id ? ' is-playing' : ''}`}
+                          aria-label={previewingId === row.human?.id ? '停止人声' : '试听人声'}
+                          title={!row.human ? '尚未录音' : row.human.error ?? undefined}
+                          disabled={!isPlayable(row.human)}
+                          onClick={() => { if (row.human) preview(row.human); }}
+                        >
+                          <Icon name={previewingId === row.human?.id ? 'stop' : 'play'} />
+                          {previewingId === row.human?.id ? '停止人声' : isPlayable(row.human) ? '试听人声' : voiceStatus(row.human, 'human')}
+                        </button>
+                        <IconButton icon="microphone" label={row.human ? '重新录制人声' : '录制人声'} onClick={() => openRecorder(row.text)} />
+                        <span className="admin-sr-only" role="status">{previewingId === row.human?.id ? '正在播放人声' : ''}</span>
                       </div>
                     </td>
                     <td>
-                      <div className="audio-line">
-                        <VoiceBadge voice="human" asset={row.human} />
-                        {row.human && (
-                          <AudioSwitch
-                            on={row.human.enabled}
-                            label={row.human.enabled ? '人声已启用' : '人声已停用'}
-                            onClick={() => toggleAsset(row.human)}
-                          />
-                        )}
-                      </div>
-                      <div className="audio-line audio-actions">
-                        {row.human && (
-                          <IconButton
-                            tone="human"
-                            label={isPlayable(row.human) ? '试听人声' : '人声不可用'}
-                            disabled={!isPlayable(row.human)}
-                            onClick={() => preview(row.human)}
-                          ><PlayIcon /></IconButton>
-                        )}
-                        <IconButton
-                          tone="human"
-                          label={row.human ? '重新录制人声' : '录制人声'}
-                          onClick={() => openRecorder(row.text)}
-                        ><MicIcon /></IconButton>
-                      </div>
+                      <MoreMenu label={`管理：${row.text}`} items={[
+                        { label: regenLabel, icon: 'refresh', disabled: voices.length === 0, onSelect: () => { void regenerateRow(row); } },
+                        { label: allOn ? '停用系统音' : '启用系统音', icon: 'power', disabled: system.length === 0, onSelect: () => { void toggleSystem(row); } },
+                      ]} />
                     </td>
                   </tr>
                 );
               })}
               {rows.length === 0 && (
                 <tr>
-                  <td colSpan={3}>
+                  <td colSpan={4}>
                     <div className="admin-empty">
                       <span>没有符合条件的音频</span>
                       <Button variant="ghost" onClick={clearFilters}>清除筛选</Button>
@@ -594,11 +453,14 @@ export default function AdminAudio() {
         </div>
       )}
 
-      <div className="admin-inline" style={{ marginTop: 12, justifyContent: 'flex-end' }}>
-        <Button onClick={() => { load(Math.max(1, page - 1)); }} disabled={page <= 1}>上一页</Button>
-        <span className="muted" style={{ fontSize: 12.5 }}>第 {page} / {totalPages} 页</span>
-        <Button onClick={() => { load(Math.min(totalPages, page + 1)); }} disabled={page >= totalPages}>下一页</Button>
+      <div className="admin-pagination">
+        <Select value={String(pageSize)} onChange={(value) => { setPageSize(Number(value)); setPage(1); }} options={[{ value: '20', label: '20 条/页' }, { value: '50', label: '50 条/页' }, { value: '100', label: '100 条/页' }]} />
+        <span>{page} / {totalPages}</span>
+        <IconButton icon="chevron-left" label="上一页" disabled={page <= 1} onClick={() => { void load(Math.max(1, page - 1)); }} />
+        <IconButton icon="chevron-right" label="下一页" disabled={page >= totalPages} onClick={() => { void load(Math.min(totalPages, page + 1)); }} />
       </div>
+
+      {confirmingAll && <ConfirmDialog title="重新生成全部音频" confirmLabel="开始生成" tone="primary" busy={busy} onClose={() => setConfirmingAll(false)} onConfirm={() => { void regenerateAll(); }}><p>将覆盖全部词条、句子、对话和发音示例的系统音频，不包含人声音频。</p></ConfirmDialog>}
 
       {recordText !== null && (
         <Modal
@@ -620,12 +482,13 @@ export default function AdminAudio() {
             <div className="admin-rec-time">{formatTime(elapsed)}</div>
             {phase === 'idle' && (
               <div className="admin-rec-actions">
-                <Button variant="primary" onClick={startRecording}>开始录音</Button>
+                <Button variant="primary" onClick={startRecording}><Icon name="microphone" />开始录音</Button>
               </div>
             )}
             {phase === 'recording' && (
               <div className="admin-rec-actions">
-                <Button variant="danger" onClick={stopRecording}>停止录音</Button>
+                <span className="admin-recording-indicator" aria-label="正在录音"><Icon name="wave" /></span>
+                <Button variant="danger" onClick={stopRecording}><Icon name="stop" />停止录音</Button>
               </div>
             )}
             {(phase === 'review' || phase === 'uploading') && blobUrl && (

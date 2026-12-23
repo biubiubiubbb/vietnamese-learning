@@ -24,6 +24,25 @@ async function main() {
     const result = await page.send('Page.captureScreenshot', { format: 'png' });
     await fs.writeFile(path.join(process.env.ADMIN_SCREENSHOT_DIR, name), Buffer.from(result.data, 'base64'));
   };
+  const mouseClick = async (selector, index = 0) => {
+    await page.waitFor(`document.querySelectorAll(${JSON.stringify(selector)})[${index}]?.getBoundingClientRect().width > 0`, { label: `可点击 ${selector}` });
+    const point = await page.evaluate(`(() => { const r = document.querySelectorAll(${JSON.stringify(selector)})[${index}].getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+    await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...point });
+    await page.send('Input.dispatchMouseEvent', { type: 'mousePressed', ...point, button: 'left', clickCount: 1 });
+    await page.send('Input.dispatchMouseEvent', { type: 'mouseReleased', ...point, button: 'left', clickCount: 1 });
+  };
+  const key = async (name, code, windowsVirtualKeyCode) => {
+    await page.send('Input.dispatchKeyEvent', { type: 'keyDown', key: name, code, windowsVirtualKeyCode });
+    await page.send('Input.dispatchKeyEvent', { type: 'keyUp', key: name, code, windowsVirtualKeyCode });
+  };
+  const typeText = async (selector, text) => {
+    await mouseClick(selector);
+    await page.waitFor(`document.activeElement === document.querySelector(${JSON.stringify(selector)})`, { label: `聚焦 ${selector}` });
+    for (const character of text) {
+      await page.send('Input.dispatchKeyEvent', { type: 'keyDown', key: character, text: character });
+      await page.send('Input.dispatchKeyEvent', { type: 'keyUp', key: character });
+    }
+  };
   try {
     await new Promise((resolve) => site.listen(sitePort, '127.0.0.1', resolve));
     await waitForHttp(`http://127.0.0.1:${apiPort}/api/config`, { proc: api, label: 'api' });
@@ -37,7 +56,15 @@ async function main() {
     await page.typeInto('input[placeholder="请输入密码"]', 'smoke-admin-pass-123');
     await page.clickText('登录');
     await page.waitFor('document.querySelectorAll(".admin-stat").length === 4', { label: '真实管理员登录与总览' });
+    assert.equal(await page.count('.admin-topbar'), 0, '桌面不应显示面包屑与登录信息顶栏');
+    assert.equal(await page.evaluate('getComputedStyle(document.querySelector(".admin-menu-toggle")).display'), 'none', '桌面不应显示手机菜单按钮');
+    assert.equal(await page.evaluate('document.querySelector(".admin-page-head h1")?.textContent?.trim().length > 0'), true, '保留页面标题');
     assert.equal(await page.count('.admin-nav a'), 9);
+    assert.equal(await page.count('.admin-main-scene'), 0, '主背景不应叠加插画');
+    assert.equal(await page.count('.admin-side-art'), 0, '侧栏不应使用房屋邮票插画');
+    assert.equal(await page.count('.admin-tone-card'), 1, '侧栏保留简洁六声调图形');
+    assert.equal(await page.evaluate('getComputedStyle(document.querySelector(".admin-tone-path")).stroke'), 'rgb(27, 113, 106)', '六声调曲线使用青绿');
+    assert.equal(await page.evaluate('document.body.innerText.includes("内容工作台")'), false, '移除内容工作台装饰标题');
     assert.equal(await page.evaluate('getComputedStyle(document.body).backgroundColor'), 'rgb(247, 240, 226)');
     await screenshot('dashboard-desktop.png');
     console.log('  ok  admin 真实登录、总览与米纸工作台');
@@ -50,7 +77,75 @@ async function main() {
     assert.equal(await page.evaluate('document.activeElement?.textContent?.includes("重新生成音频")'), true, '关闭弹窗应恢复触发按钮焦点');
     console.log('  ok  全量音频操作确认、Portal、Esc 与焦点恢复');
 
-    for (const route of ['customers', 'units', 'sentences', 'pronunciation', 'audio', 'config', 'trash']) {
+    await page.navigate(`${base}/admin/#/admin/customers`);
+    await page.waitFor('document.querySelector(\'input[placeholder="按用户名搜索"]\') && !document.querySelector(".admin-skeleton")', { label: '客户管理加载' });
+    await screenshot('customers-desktop.png');
+    await typeText('input[placeholder="按用户名搜索"]', 'smoke-no-such-customer');
+    await page.waitFor('location.hash.includes("q=smoke-no-such-customer") && document.querySelector(".admin-empty")?.textContent.includes("没有符合条件的客户")', { label: '客户搜索防抖空态' });
+    await key('Home', 'Home', 36);
+    await page.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Shift', code: 'ShiftLeft', windowsVirtualKeyCode: 16, modifiers: 8 });
+    await page.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'End', code: 'End', windowsVirtualKeyCode: 35, modifiers: 8 });
+    await page.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'End', code: 'End', windowsVirtualKeyCode: 35, modifiers: 8 });
+    await page.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Shift', code: 'ShiftLeft', windowsVirtualKeyCode: 16 });
+    await page.waitFor('document.querySelector(\'input[placeholder="按用户名搜索"]\').selectionStart === 0 && document.querySelector(\'input[placeholder="按用户名搜索"]\').selectionEnd === document.querySelector(\'input[placeholder="按用户名搜索"]\').value.length', { label: '真实全选客户搜索' });
+    await key('Backspace', 'Backspace', 8);
+    await page.waitFor('!location.hash.includes("q=") && document.querySelector(\'input[placeholder="按用户名搜索"]\')?.value === "" && document.querySelector(".admin-empty")?.textContent.includes("还没有客户注册")', { label: '清空客户搜索恢复列表' });
+
+    await mouseClick('.admin-select-trigger');
+    await page.waitFor('document.querySelector(".admin-select-menu")?.parentElement === document.body', { label: '客户状态 Select Portal' });
+    assert.equal(await page.evaluate('getComputedStyle(document.querySelector(".admin-select-menu")).position'), 'fixed');
+    assert.equal(await page.evaluate('getComputedStyle(document.querySelector(".admin-select-menu")).backgroundColor'), 'rgb(255, 253, 246)', 'Select 浮层应遮住底层内容');
+    assert.equal(await page.evaluate('getComputedStyle(document.querySelector(".admin-select-menu")).minWidth'), '140px');
+    assert.equal(await page.evaluate('getComputedStyle(document.querySelector(".admin-select-chevron")).transform !== "none"'), true, '展开 Select 时箭头旋转');
+    await screenshot('filter-open.png');
+    await mouseClick('.admin-select-option', 2);
+    await page.waitFor('location.hash.includes("status=disabled") && document.querySelector(".admin-empty")?.textContent.includes("没有符合条件的客户")', { label: '选择已禁用后的真实列表空态' });
+    assert.equal(await page.count('.admin-select-menu'), 0);
+    assert.equal(await page.evaluate('document.activeElement === document.querySelector(".admin-select-trigger")'), true, '鼠标选择后恢复 Select 焦点');
+    await mouseClick('.admin-select-trigger');
+    await page.waitFor('document.querySelector(".admin-select-option.is-selected")?.textContent.includes("已禁用")');
+    await key('ArrowUp', 'ArrowUp', 38);
+    await page.waitFor('document.querySelector(".admin-select-option.is-active")?.textContent.includes("正常")', { label: 'Select 向上键盘导航' });
+    await key('ArrowDown', 'ArrowDown', 40);
+    await page.waitFor('document.querySelector(".admin-select-option.is-active")?.textContent.includes("已禁用")', { label: 'Select 向下键盘导航' });
+    await key('Escape', 'Escape', 27);
+    await page.waitFor('!document.querySelector(".admin-select-menu")');
+    assert.equal(await page.evaluate('document.activeElement === document.querySelector(".admin-select-trigger")'), true, 'Esc 关闭 Select 应恢复触发按钮焦点');
+    await page.evaluate('document.querySelector(\'a[href="#/admin/units"]\').click()');
+    await page.waitFor('location.hash === "#/admin/units"');
+    await page.navigate(`${base}/admin/#/admin/customers?status=disabled`);
+    await page.waitFor('document.querySelector(".admin-select-trigger")');
+    await page.evaluate('document.querySelector(\'button[aria-label="客户状态"]\').focus()');
+    await page.waitFor('document.activeElement === document.querySelector(\'button[aria-label="客户状态"]\')', { label: '键盘测试聚焦 Select' });
+    await key('ArrowUp', 'ArrowUp', 38);
+    await key('ArrowDown', 'ArrowDown', 40);
+    await page.waitFor('document.querySelector(\'button[aria-label="客户状态"]\').getAttribute("aria-expanded") === "true"', { label: '键盘打开 Select' });
+    await key('Home', 'Home', 36);
+    await page.waitFor('document.querySelector(".admin-select-option.is-active")?.textContent.includes("全部状态")', { label: '键盘定位全部状态' });
+    await key('Enter', 'Enter', 13);
+    await page.waitFor('location.hash === "#/admin/customers" && !document.querySelector(".admin-select-menu")', { label: 'Enter 选择全部状态' });
+    await mouseClick('.admin-select-trigger');
+    await page.waitFor('document.querySelector(".admin-select-menu")');
+    await key('End', 'End', 35);
+    await page.waitFor('document.activeElement?.textContent.includes("已禁用")', { label: '键盘定位已禁用选项' });
+    await key('Tab', 'Tab', 9);
+    await page.waitFor('!document.querySelector(".admin-select-menu")', { label: 'Tab 提交当前选项并离开浮层' });
+    await page.waitFor('location.hash.includes("status=disabled")', { label: 'Tab 提交已禁用筛选' });
+    assert.equal(await page.evaluate('document.activeElement === document.body'), false, 'Tab 关闭不应把焦点丢到页面根部');
+    await page.evaluate('document.querySelector(\'a[href="#/admin/units"]\').click()');
+    await page.waitFor('location.hash === "#/admin/units"');
+    await page.navigate(`${base}/admin/#/admin/customers?status=disabled`);
+    await page.waitFor('location.hash.includes("status=disabled") && document.querySelector(\'button[aria-label="客户状态"]\')?.textContent.includes("已禁用")', { label: '保留状态用于键盘选择', timeoutMs: 5000 });
+    await new Promise((resolve) => setTimeout(resolve, 450));
+    await page.waitFor('location.hash.includes("status=disabled")', { label: '切换筛选后保留状态' });
+    await page.waitFor('!location.hash.includes("q=")', { label: '切换筛选不应带回旧搜索' });
+    await mouseClick('.admin-select-trigger');
+    await page.waitFor('document.querySelector(".admin-select-menu")');
+    await mouseClick('.admin-select-option', 0);
+    await page.waitFor('!location.hash.includes("status=") && document.querySelector(".admin-empty")?.textContent.includes("还没有客户注册")', { label: '选回全部状态' });
+    console.log('  ok  无桌面顶栏、客户真实搜索防抖、Select 鼠标/键盘/Portal/空态');
+
+    for (const route of ['units', 'sentences', 'pronunciation', 'audio', 'config', 'trash']) {
       await page.evaluate(`document.querySelector('a[href="#/admin/${route}"]').click()`);
       await page.waitFor(`location.hash === "#/admin/${route}" && !document.querySelector(".admin-skeleton")`, { label: `${route} 加载` });
       assert.ok((await page.text()).length > 20, `${route} 应有真实内容`);
@@ -66,13 +161,57 @@ async function main() {
     await page.waitFor('!document.querySelector(".admin-modal")');
     console.log('  ok  九项导航、内容列表、词条编辑与键盘操作');
 
+    await page.evaluate('document.querySelector(\'a[href="#/admin/audio"]\').click()');
+    await page.waitFor('document.querySelectorAll(".audio-preview:not(:disabled)").length > 0', { label: '音频试听列表' });
+    assert.equal(await page.evaluate('document.querySelector(".audio-preview") && getComputedStyle(document.querySelector(".audio-preview")).backgroundColor'), 'rgba(0, 0, 0, 0)', '试听不应使用通用彩色按钮底色');
+    assert.equal(await page.evaluate('document.querySelector(".audio-table td") && getComputedStyle(document.querySelector(".audio-table td")).backgroundColor'), 'rgb(255, 253, 246)', '音频数据格应遮住背景插画');
+    await screenshot('audio-desktop.png');
+    const playPoint = await page.evaluate('(() => { const r = document.querySelector(".audio-preview:not(:disabled)").getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()');
+    await page.send('Input.dispatchMouseEvent', { type: 'mousePressed', ...playPoint, button: 'left', clickCount: 1 });
+    await page.send('Input.dispatchMouseEvent', { type: 'mouseReleased', ...playPoint, button: 'left', clickCount: 1 });
+    await page.waitFor('document.querySelector(".audio-voice-control.is-playing")', { label: '真实音频播放态' });
+    await page.send('Input.dispatchMouseEvent', { type: 'mousePressed', ...playPoint, button: 'left', clickCount: 1 });
+    await page.send('Input.dispatchMouseEvent', { type: 'mouseReleased', ...playPoint, button: 'left', clickCount: 1 });
+    await page.waitFor('!document.querySelector(".audio-voice-control.is-playing")', { label: '停止试听恢复状态' });
+    await page.waitFor('!document.querySelector(".admin-banner-err")', { label: '主动停止不显示播放错误' });
+    await page.evaluate('document.querySelector(".admin-more button").click()');
+    await page.waitFor('document.querySelector(".admin-menu")?.parentElement === document.body && document.activeElement?.closest(".admin-menu")', { label: '音频更多菜单 Portal 与聚焦' });
+    await page.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+    await page.waitFor('!document.querySelector(".admin-menu")');
+    assert.equal(await page.evaluate('document.activeElement?.closest(".admin-more") !== null'), true, '关闭更多菜单应恢复触发按钮焦点');
+    await page.evaluate('document.querySelector(\'button[aria-label="录制人声"]\')?.click()');
+    await page.waitFor('document.querySelector(".admin-modal")?.textContent.includes("录音 · 人声")', { label: '录音入口' });
+    await page.send('Browser.grantPermissions', { permissions: ['audioCapture'], origin: base });
+    const recordingText = await page.evaluate('document.querySelector(".admin-modal .vi")?.textContent');
+    await mouseClick('.admin-modal .admin-btn-primary');
+    await page.waitFor('document.querySelector(\'[aria-label="正在录音"]\')', { label: '真实麦克风开始录音' });
+    await page.waitFor('Number(document.querySelector(".admin-rec-time")?.textContent.split(":")[1]) >= 1', { label: '录音计时' });
+    await page.clickText('停止录音');
+    await page.waitFor('document.querySelector(".admin-modal audio")?.src.startsWith("blob:") && document.querySelector(".admin-modal audio")?.duration > 0', { label: '录音回放就绪' });
+    await page.clickText('保存并替换');
+    await page.waitFor('!document.querySelector(".admin-modal") && Array.from(document.querySelectorAll(".audio-table tbody tr")).some((row) => row.textContent.includes(' + JSON.stringify(recordingText) + ') && row.querySelector(".admin-audio-human-preview")?.textContent.includes("试听人声"))', { label: '真实人声上传并刷新列表' });
+    await mouseClick('button[aria-label="试听人声"]');
+    await page.waitFor('document.querySelector(\'button[aria-label="停止人声"]\')?.classList.contains("is-playing")', { label: '真实人声播放' });
+    await mouseClick('button[aria-label="停止人声"]');
+    await page.waitFor('!document.querySelector(".admin-audio-human-preview.is-playing")', { label: '停止人声' });
+    await page.waitFor('!document.querySelector(".admin-banner-err")', { label: '人声播放与停止无错误' });
+    await screenshot('audio-human-desktop.png');
+    await page.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+    await screenshot('audio-mobile.png');
+    assert.equal(await page.evaluate('document.documentElement.scrollWidth <= innerWidth'), true, '音频页手机端不应横向溢出');
+    await page.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
+    console.log('  ok  音频真实试听/停止、真实录音/上传/人声播放、更多菜单焦点与手机布局');
+
     await page.evaluate('document.querySelector(\'a[href="#/admin"]\').click()');
     await page.waitFor('document.querySelectorAll(".admin-stat").length === 4');
     await page.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
     await page.waitFor('document.querySelector(".admin-menu-toggle")?.getBoundingClientRect().width > 0');
+    await page.waitFor('document.querySelector(".admin-side").inert', { label: '手机菜单关闭时侧栏不可聚焦' });
+    assert.equal(await page.evaluate('(() => { const button = document.querySelector(".admin-menu-toggle").getBoundingClientRect(); const title = document.querySelector(".admin-page-head h1").getBoundingClientRect(); return title.top >= button.bottom && title.left >= 18; })()'), true, '390px 菜单按钮不应遮挡页面标题');
     assert.equal(await page.evaluate('document.documentElement.scrollWidth <= innerWidth'), true, '总览手机端不应横向溢出');
     await page.evaluate('document.querySelector(".admin-menu-toggle").focus(); document.querySelector(".admin-menu-toggle").click()');
     await page.waitFor('document.querySelector(".admin-shell.menu-open")');
+    await page.waitFor('document.querySelector(".admin-side").getBoundingClientRect().left === 0', { label: '首次打开导航完成位移' });
     await page.waitFor('document.activeElement === document.querySelector(".admin-side-close")', { label: '手机导航打开后聚焦关闭按钮' });
     assert.equal(await page.evaluate('document.querySelector(".admin-main").inert'), true, '抽屉打开时主工作区不可交互');
     await page.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Shift', code: 'ShiftLeft', windowsVirtualKeyCode: 16, modifiers: 8 });
@@ -82,9 +221,11 @@ async function main() {
     assert.equal(await page.evaluate('document.activeElement?.closest(".admin-side") !== null'), true, 'Tab 焦点应约束在导航内');
     await page.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
     await page.waitFor('!document.querySelector(".menu-open") && document.querySelector(".admin-side").getBoundingClientRect().right <= 0', { label: 'Esc 完整关闭手机导航' });
-    assert.equal(await page.evaluate('document.activeElement === document.querySelector(".admin-menu-toggle")'), true);
+    await page.waitFor('document.activeElement === document.querySelector(".admin-menu-toggle")', { label: 'Esc 关闭导航后焦点返回菜单按钮' });
     await page.evaluate('document.querySelector(".admin-menu-toggle").focus(); document.querySelector(".admin-menu-toggle").click()');
     await page.waitFor('document.querySelector(".admin-shell.menu-open")');
+    await page.waitFor('document.querySelector(".admin-side").getBoundingClientRect().left === 0', { label: '手机导航完整展开' });
+    assert.equal(await page.evaluate('document.querySelector(".admin-side-close").getBoundingClientRect().top >= 0'), true, '手机侧栏关闭按钮应位于视口内');
     await screenshot('navigation-mobile.png');
     await page.evaluate('document.querySelector(\'a[href="#/admin/vocab"]\').click()');
     await page.waitFor('location.hash === "#/admin/vocab" && !document.querySelector(".menu-open") && document.querySelector(".admin-table-wrap")');
@@ -108,5 +249,5 @@ async function main() {
 
 await main().catch((error) => {
   console.error(error);
-  process.exit(1);
+  process.exitCode = 1;
 });

@@ -136,6 +136,10 @@ export class Cdp {
     this.pending = new Map();
     ws.addEventListener('message', (event) => {
       const message = JSON.parse(event.data);
+      if (process.env.VIET_BROWSER_DEBUG && message.method === 'Runtime.exceptionThrown') {
+        const exception = message.params.exceptionDetails.exception;
+        process.stderr.write(`BROWSER EXCEPTION ${JSON.stringify({ description: exception?.description, text: message.params.exceptionDetails.text })}\n`);
+      }
       if (message.id && this.pending.has(message.id)) {
         const { resolve, reject } = this.pending.get(message.id);
         this.pending.delete(message.id);
@@ -222,7 +226,8 @@ export class Page {
       if (value) return value;
       await delay(50);
     }
-    throw new Error(`等待超时（${label}）：${expression}`);
+    const state = await this.evaluate(`JSON.stringify({ url: location.href, focus: document.activeElement?.outerHTML?.slice(0,500), text: document.body.innerText.slice(-1200), error: document.querySelector('.admin-banner-err')?.textContent ?? '' })`);
+    throw new Error(`等待超时（${label}）：${expression}\n页面状态：${state}`);
   }
 
   async text() {

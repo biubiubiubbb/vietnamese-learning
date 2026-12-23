@@ -9,7 +9,7 @@
 - 登录 `/admin/login`：管理员账号（`ADMIN_USERNAME` / `ADMIN_PASSWORD`，首次启动创建）。
 - 总览 `/admin`：内容计数与音频就绪数（`GET /api/admin/overview`）。
 - 课程内容编辑：`/admin/units`、`/admin/vocab`、`/admin/sentences`、`/admin/pronunciation`（增删改、排序、引用检查）。
-- 音频管理：`/admin/audio`（重新生成、上传、启用/停用）。
+- 音频管理：`/admin/audio`（系统女声/男声试听、明确的人声试听与录音、重新生成、启用/停用）。
 - 站点配置：`/admin/config`（默认音色、背景图等）。
 - 回收站：`/admin/trash`（软删除内容的恢复）。
 - 客户管理：`/admin/customers`、`/admin/customers/:id`（查看客户账号与进度）。
@@ -24,8 +24,8 @@
 
 ## 验证入口
 
-- 自动验证：有（真实登录、九项导航、总览、词条编辑弹窗、手机导航、回收站恢复接口与登录页渲染均有自动验证）。
-- `node scripts/smoke-admin.mjs` — 独立临时数据库 + 无头 Chrome：真实管理员登录、总览与全部导航、词条编辑弹窗 Esc/焦点、全量音频生成确认、390px 抽屉导航与表格滚动；不改写本地真实库。
+- 自动验证：有（真实登录、九项导航、总览、词条编辑弹窗、纸白筛选浮层与键盘操作、手机导航、回收站恢复接口与登录页渲染均有自动验证）。
+- `node scripts/smoke-admin.mjs` — 独立临时数据库 + 无头 Chrome：真实管理员登录、总览与全部导航、词条编辑弹窗 Esc/焦点、客户即时筛选与统一选择菜单、全量音频生成确认、真实系统音试听/停止、人声播放入口、390px 抽屉导航与表格滚动；不改写本地真实库。
 - `node scripts/smoke-runtime.mjs` — 断言「管理员登录与后台总览」：`POST /api/auth/login` 返回 200 并下发 Cookie，`GET /api/admin/overview` 的单元/课程计数与内容一致且 `audio.ready > 0`。
 - `node scripts/smoke-web.mjs` — 断言「admin 登录页真实渲染」：无头 Chrome 访问 `/#/admin/login` 渲染出登录表单。
 - `npm test -w @viet/api` — `test/trash-restore.test.mjs` 覆盖后台写入校验、软删除与回收站恢复；`test/rows.test.mjs` 覆盖后台登录。

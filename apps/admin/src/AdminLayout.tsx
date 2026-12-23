@@ -1,31 +1,36 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import HanoiArt from './HanoiArt';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { api, UnauthorizedError } from './api';
-import { Icon, IconButton } from './ui';
+import { Icon, IconButton, type IconName } from './ui';
 
-const NAV = [
+const NAV: ReadonlyArray<{ to: string; label: string; end?: boolean; icon: IconName }> = [
   { to: '/admin', label: '总览', end: true, icon: 'overview' },
   { to: '/admin/customers', label: '客户管理', icon: 'customers' },
   { to: '/admin/units', label: '课程结构', icon: 'units' },
-  { to: '/admin/vocab', label: '词汇', icon: 'vocab' },
+  { to: '/admin/vocab', label: '词汇', icon: 'book' },
   { to: '/admin/sentences', label: '句子', icon: 'sentences' },
-  { to: '/admin/pronunciation', label: '发音中心', icon: 'pronunciation' },
-  { to: '/admin/audio', label: '音频', icon: 'audio' },
-  { to: '/admin/config', label: '配置', icon: 'config' },
+  { to: '/admin/pronunciation', label: '发音中心', icon: 'tone' },
+  { to: '/admin/audio', label: '音频', icon: 'headphones' },
+  { to: '/admin/config', label: '配置', icon: 'sliders' },
   { to: '/admin/trash', label: '回收站', icon: 'trash' },
-] as const;
+];
 
 export default function AdminLayout() {
   const navigate = useNavigate();
-  const location = useLocation();
   const [ready, setReady] = useState(false);
   const [error, setError] = useState('');
   const [menuOpen, setMenuOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem('admin.sideCollapsed') === '1');
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
-  const current = [...NAV].reverse().find((item) => item.to === '/admin' ? location.pathname === item.to : location.pathname.startsWith(item.to));
+  const [mobile, setMobile] = useState(() => window.matchMedia('(max-width: 860px)').matches);
+
+  useEffect(() => {
+    const query = window.matchMedia('(max-width: 860px)');
+    const update = () => setMobile(query.matches);
+    query.addEventListener('change', update);
+    return () => query.removeEventListener('change', update);
+  }, []);
 
   useEffect(() => {
     api.get('/api/auth/me')
@@ -77,25 +82,63 @@ export default function AdminLayout() {
   return (
     <div className={`admin-shell${collapsed ? ' side-collapsed' : ''}${menuOpen ? ' menu-open' : ''}`}>
       {menuOpen && <button className="admin-side-backdrop" aria-label="关闭导航" onClick={() => setMenuOpen(false)} />}
-      <aside className={`admin-side${collapsed ? ' collapsed' : ''}`}>
+      <aside className={`admin-side${collapsed ? ' collapsed' : ''}`} inert={mobile && !menuOpen ? true : undefined}>
         <div className="admin-brand">
           <span className="admin-brand-mark">越</span>
           <span className="admin-brand-text"><strong>越语学堂</strong><small>HÀ NỘI · STUDIO</small></span>
           <IconButton buttonRef={closeButtonRef} icon="close" label="关闭导航" className="admin-side-close" onClick={() => setMenuOpen(false)} />
         </div>
-        <div className="admin-side-caption">内容工作台</div>
         <nav className="admin-nav" aria-label="后台导航">
-          {NAV.map((item) => (
-            <NavLink key={item.to} to={item.to} end={'end' in item && item.end} title={collapsed ? item.label : undefined} onClick={() => setMenuOpen(false)}>
-              <span className={`admin-nav-icon nav-${item.icon}`}><NavIcon name={item.icon} /></span>
-              <span className="admin-nav-label">{item.label}</span>
-            </NavLink>
-          ))}
+          <div className="admin-nav-group">
+            <span className="admin-nav-group-label">学习管理</span>
+            {NAV.slice(0, 1).map((item) => (
+              <NavLink key={item.to} to={item.to} end={item.end} title={collapsed ? item.label : undefined} onClick={() => setMenuOpen(false)}>
+                <span className="admin-nav-icon"><Icon name={item.icon} /></span>
+                <span className="admin-nav-label">{item.label}</span>
+                <span className="admin-nav-indicator" aria-hidden="true" />
+              </NavLink>
+            ))}
+          </div>
+          <div className="admin-nav-group admin-nav-content">
+            <span className="admin-nav-group-label">学习内容</span>
+            {NAV.slice(1, 6).map((item) => (
+              <NavLink key={item.to} to={item.to} end={item.end} title={collapsed ? item.label : undefined} onClick={() => setMenuOpen(false)}>
+                <span className="admin-nav-icon"><Icon name={item.icon} /></span>
+                <span className="admin-nav-label">{item.label}</span>
+                <span className="admin-nav-indicator" aria-hidden="true" />
+              </NavLink>
+            ))}
+          </div>
+          <div className="admin-nav-group">
+            <span className="admin-nav-group-label">发音与音频</span>
+            {NAV.slice(6, 8).map((item) => (
+              <NavLink key={item.to} to={item.to} end={item.end} title={collapsed ? item.label : undefined} onClick={() => setMenuOpen(false)}>
+                <span className="admin-nav-icon"><Icon name={item.icon} /></span>
+                <span className="admin-nav-label">{item.label}</span>
+                <span className="admin-nav-indicator" aria-hidden="true" />
+              </NavLink>
+            ))}
+          </div>
+          <div className="admin-nav-group admin-nav-system">
+            <span className="admin-nav-group-label">系统</span>
+            {NAV.slice(8).map((item) => (
+              <NavLink key={item.to} to={item.to} end={item.end} title={collapsed ? item.label : undefined} onClick={() => setMenuOpen(false)}>
+                <span className="admin-nav-icon"><Icon name={item.icon} /></span>
+                <span className="admin-nav-label">{item.label}</span>
+                <span className="admin-nav-indicator" aria-hidden="true" />
+              </NavLink>
+            ))}
+          </div>
         </nav>
         <div className="admin-side-bottom">
-          <div className="admin-side-scene">
-            <HanoiArt className="admin-side-art" />
-            <span className="admin-side-stamp" aria-hidden="true">HÀ NỘI<br />越南语 · 北部音</span>
+          <div className="admin-tone-card" aria-hidden="true">
+            <div className="admin-tone-card-head"><span>六声调</span><span>1—6</span></div>
+            <svg viewBox="0 0 190 68" fill="none">
+              <path d="M10 12v50h170" className="admin-tone-grid" />
+              <path d="M20 47h24M54 47l13-28M82 20v27M96 20l13 27M122 47V20M136 47l13-27 17 27" className="admin-tone-path" />
+              <circle cx="162" cy="47" r="4" />
+            </svg>
+            <span className="admin-tone-card-caption">越南语 · 北部音</span>
           </div>
           <div className="admin-side-foot">
             <button type="button" className="admin-collapse-btn" onClick={toggleCollapsed} aria-label={collapsed ? '展开侧栏' : '收起侧栏'}>
@@ -106,31 +149,9 @@ export default function AdminLayout() {
         </div>
       </aside>
       <main className="admin-main" inert={menuOpen ? true : undefined}>
-        <HanoiArt className="admin-main-scene" />
-        <header className="admin-topbar">
-          <IconButton buttonRef={menuButtonRef} icon="menu" label="打开导航" className="admin-menu-toggle" onClick={() => setMenuOpen(true)} />
-          <span className="admin-topbar-title">{current?.label ?? '内容管理'}</span>
-          <span className="admin-topbar-right"><i />内容工作台</span>
-        </header>
+        <IconButton buttonRef={menuButtonRef} icon="menu" label="打开导航" className="admin-menu-toggle" onClick={() => setMenuOpen(true)} />
         <Outlet />
       </main>
     </div>
   );
-}
-
-type NavIconName = typeof NAV[number]['icon'];
-
-function NavIcon({ name }: { name: NavIconName }) {
-  const icons: Record<NavIconName, ReactNode> = {
-    overview: <><rect x="3" y="3" width="7" height="7" rx="1.5" /><rect x="14" y="3" width="7" height="7" rx="1.5" /><rect x="3" y="14" width="7" height="7" rx="1.5" /><rect x="14" y="14" width="7" height="7" rx="1.5" /></>,
-    customers: <><circle cx="9" cy="8" r="3" /><path d="M3 20c.6-4 2.6-6 6-6s5.4 2 6 6M16 5.5a3 3 0 0 1 0 5.8M18 14c2 .6 3 2.4 3 5" /></>,
-    units: <><path d="M12 3 3 7.5l9 4.5 9-4.5zM3 12l9 4.5 9-4.5M3 16.5 12 21l9-4.5" /></>,
-    vocab: <><path d="M3 5c3-1 6-1 9 1 3-2 6-2 9-1v15c-3-1-6-1-9 1-3-2-6-2-9-1zM12 6v15" /></>,
-    sentences: <><path d="M4 5h16M4 10h11M4 15h16M4 20h8" /></>,
-    pronunciation: <><path d="M3 10v4M8 6v12M13 3v18M18 7v10M22 10v4" /></>,
-    audio: <><path d="M9 18V6l11-3v12" /><circle cx="6" cy="18" r="3" /><circle cx="17" cy="15" r="3" /></>,
-    config: <><path d="M4 7h16M4 17h16" /><circle cx="9" cy="7" r="2.5" /><circle cx="15" cy="17" r="2.5" /></>,
-    trash: <><path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7M14 10v7" /></>,
-  };
-  return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{icons[name]}</svg>;
 }

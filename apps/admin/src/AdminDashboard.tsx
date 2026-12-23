@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import HanoiArt from './HanoiArt';
 import { api } from './api';
 import { AdminPage, Banner, Button, Card, ConfirmDialog, Icon, Loading, useNotice } from './ui';
 
@@ -111,10 +110,10 @@ export default function AdminDashboard() {
               </div>
               <div className="admin-legend">
                 {HEALTH.map((item) => (
-                  <span key={item.key}>
+                  <Link to={item.to} key={item.key}>
                     <i className={`admin-dot admin-dot-${item.dot}`} />
                     {item.label} {data.audio[item.key]}
-                  </span>
+                  </Link>
                 ))}
               </div>
             </>
@@ -123,7 +122,6 @@ export default function AdminDashboard() {
 
         <Card className="admin-quick-card">
           <h2>快捷入口</h2>
-          <HanoiArt className="admin-dashboard-art" />
           <div className="admin-tiles">
             <Link to="/admin/vocab" className="admin-tile">
               <span className="admin-tile-icon"><Icon name="letter" /></span>
