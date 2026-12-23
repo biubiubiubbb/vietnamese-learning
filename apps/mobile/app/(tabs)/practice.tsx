@@ -5,6 +5,7 @@ import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import type { ContentBundleDto } from '@viet/mobile-contracts';
 import { AudioButton } from '@/components/AudioButton';
 import { PaperScreen } from '@/components/PaperScreen';
+import { PressScale } from '@/components/PressScale';
 import { PrimaryButton } from '@/components/PrimaryButton';
 import { ErrorView, LoadingView } from '@/components/StateViews';
 import { useLearning } from '@/features/learning';
@@ -291,18 +292,18 @@ export default function PracticePage() {
       <Text style={styles.intro}>掌握得怎么样？换个方式检验一下。每局 {PRACTICE_TOTAL} 题，五种题型都会出现。</Text>
       <View style={styles.grid}>
         {kinds.map((kind) => (
-          <Pressable
+          <PressScale
             key={kind.id}
             testID={`practice-kind-card-${kind.id}`}
             accessibilityRole="button"
             onPress={() => startSession(bundle)}
-            style={({ pressed }) => [styles.card, { backgroundColor: kind.tint }, pressed && styles.pressed]}
+            style={[styles.card, { backgroundColor: kind.tint }]}
           >
             <View style={[styles.iconWrap, { backgroundColor: kind.color }]}><Ionicons name={kind.icon} size={21} color="#fff" /></View>
             <Text style={styles.cardTitle}>{kind.title}</Text>
             <Text style={styles.cardDesc}>{kind.desc}</Text>
             <Text style={[styles.num, { color: kind.color }]}>{kind.id === 'dictation' ? '每局 5 题' : '每局 1～2 题'}</Text>
-          </Pressable>
+          </PressScale>
         ))}
       </View>
       <PrimaryButton label="开始一局练习（10 题）" onPress={() => startSession(bundle)} style={styles.start} />

@@ -100,13 +100,17 @@ function refreshSession(): Promise<AuthSessionDto> {
   return pendingRefresh;
 }
 
-/** 带鉴权的请求：401 时自动刷新并重试一次。 */
-export async function apiRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
+/** 带鉴权的请求：401 时自动刷新并重试一次。raw 用于音频等非 JSON 资源。 */
+export async function apiRequest<T>(
+  path: string,
+  init: RequestInit = {},
+  options: { raw?: boolean; customFetch?: typeof fetch } = {},
+): Promise<T> {
   const send = async (): Promise<Response> => {
     const headers = buildHeaders();
     if (init.headers) Object.assign(headers, init.headers as Record<string, string>);
     try {
-      return await fetch(`${API_BASE_URL}${path}`, { ...init, headers });
+      return await (options.customFetch ?? fetch)(`${API_BASE_URL}${path}`, { ...init, headers });
     } catch {
       throw new ApiError('网络连接失败，请检查网络后重试', 0, 'network_error');
     }
@@ -127,6 +131,10 @@ export async function apiRequest<T>(path: string, init: RequestInit = {}): Promi
     }
   }
 
+  if (options.raw) {
+    if (!response.ok) throw new ApiError(`音频请求失败（${response.status}）`, response.status, 'audio_error');
+    return response as T;
+  }
   const payload = await readJson<T | { error: { code: string; message: string } }>(response);
   if (!response.ok) throw errorFromResponse(response, payload);
   return payload as T;

@@ -1,6 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Link } from 'expo-router';
-import { ScrollView, Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
+import { PaperScreen } from '@/components/PaperScreen';
+import { PressScale } from '@/components/PressScale';
 import { ProgressMeter } from '@/components/ProgressMeter';
 import { ErrorView, LoadingView } from '@/components/StateViews';
 import { useLearning } from '@/features/learning';
@@ -22,7 +24,7 @@ export default function LearnPage() {
   const completed = new Set(progress.completedLessonIds);
 
   return (
-    <ScrollView style={styles.screen} contentContainerStyle={styles.scroll}>
+    <PaperScreen>
       {bundle.units.map((unit) => {
         const percentage = unitProgress(unit.id);
         // 当前课次 = 该单元第一个未完成的课次。
@@ -63,7 +65,7 @@ export default function LearnPage() {
                 const isCurrent = lesson.id === currentLessonId;
                 return (
                   <Link key={lesson.id} href={{ pathname: '/lesson/[lessonId]', params: { lessonId: lesson.id } }} asChild>
-                    <Pressable style={({ pressed }) => [styles.lesson, done && styles.done, pressed && styles.pressed]}>
+                    <PressScale style={StyleSheet.flatten([styles.lesson, done && styles.done])}>
                       <View style={styles.lessonLeft}>
                         <View style={[styles.badge, done ? styles.badgeDone : isCurrent ? styles.badgeCurrent : styles.badgeIdle]}>
                           {done ? <Ionicons name="checkmark" size={16} color="#fff" /> : <Text style={styles.badgeText}>{lesson.order}</Text>}
@@ -81,7 +83,7 @@ export default function LearnPage() {
                           </Text>
                         </View>
                       </View>
-                    </Pressable>
+                    </PressScale>
                   </Link>
                 );
               })}
@@ -92,7 +94,7 @@ export default function LearnPage() {
       {bundle.units.length === 0 ? (
         <View style={styles.emptyUnit}><Text style={styles.emptyNode}>学习地图还在绘制中，稍后再来看看。</Text></View>
       ) : null}
-    </ScrollView>
+    </PaperScreen>
   );
 }
 

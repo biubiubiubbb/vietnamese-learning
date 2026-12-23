@@ -1,39 +1,59 @@
 import { Ionicons } from '@expo/vector-icons';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Animated, Pressable, StyleSheet, View } from 'react-native';
 import { useAudio, type AudioVoice } from '@/features/audio';
 import { colors } from '@/theme';
 
 type Props = {
   compact?: boolean;
-  /** 要播放的越南语文本；缺省时按钮仍可点击，但不会播放。 */
   text?: string;
   voice?: AudioVoice;
 };
 
 export function AudioButton({ compact = false, text, voice }: Props) {
-  const { play, playingText, stop } = useAudio();
-  const isPlaying = Boolean(text) && playingText === text;
+  const { play, playingText, phase, stop } = useAudio();
+  const active = Boolean(text) && playingText === text;
+  const loading = active && phase === 'loading';
+  const isPlaying = active && phase === 'playing';
+  const [failed, setFailed] = useState(false);
+  const scale = useRef(new Animated.Value(1)).current;
+  const animate = (toValue: number) => {
+    Animated.spring(scale, { toValue, speed: 35, bounciness: 4, useNativeDriver: true }).start();
+  };
+  useEffect(() => {
+    if (active) setFailed(false);
+  }, [active]);
 
-  const handlePress = () => {
-    if (!text) return;
-    if (isPlaying) {
+  const handlePress = async () => {
+    if (!text) {
+      setFailed(true);
+      return;
+    }
+    if (active) {
       stop();
       return;
     }
-    play(text, voice);
+    const ok = await play(text, voice);
+    setFailed(!ok);
   };
 
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel="播放越南语发音"
-      accessibilityState={{ selected: isPlaying }}
-      onPress={handlePress}
-      style={[styles.button, compact && styles.compact, isPlaying && styles.playing]}
-    >
-      <Ionicons name={isPlaying ? 'pause' : 'volume-high'} size={compact ? 17 : 21} color="#FFFFFF" />
-      {!compact && !isPlaying && <View style={styles.dot} />}
-    </Pressable>
+    <Animated.View style={{ transform: [{ scale }] }}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={loading ? '正在准备越南语发音' : isPlaying ? '停止越南语发音' : failed ? '重试越南语发音' : '播放越南语发音'}
+        accessibilityState={{ selected: active, busy: loading }}
+        onPressIn={() => animate(0.91)}
+        onPressOut={() => animate(1)}
+        onPress={() => void handlePress()}
+        style={[styles.button, compact && styles.compact, isPlaying && styles.playing, failed && styles.failed]}
+      >
+        {loading ? <ActivityIndicator color="#FFFFFF" size="small" /> : (
+          <Ionicons name={isPlaying ? 'pause' : failed ? 'refresh' : 'volume-high'} size={compact ? 17 : 21} color="#FFFFFF" />
+        )}
+        {!compact && !active && !failed && <View style={styles.dot} />}
+      </Pressable>
+    </Animated.View>
   );
 }
 
@@ -52,7 +72,8 @@ const styles = StyleSheet.create({
     shadowOpacity: 1,
     shadowRadius: 0,
   },
-  compact: { width: 38, height: 38, borderRadius: 19 },
+  compact: { width: 40, height: 40, borderRadius: 20 },
   playing: { backgroundColor: colors.orangeDeep, borderColor: colors.ink },
+  failed: { backgroundColor: colors.red },
   dot: { position: 'absolute', right: 8, top: 7, width: 6, height: 6, borderRadius: 3, backgroundColor: colors.yellow },
 });

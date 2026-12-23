@@ -15,7 +15,7 @@
 ## 用户路径
 
 1. 学习端播放课文/词条音频时，前端先取 `GET /api/audio/index` 拿到路径，再请求对应音频字节。
-2. 移动端在 `AudioButton` 中带 token 请求 `/api/v1/audio/index` 与 `/api/v1/audio/:id`。
+2. 移动端在 `AudioButton` 中带 token 请求 `/api/v1/audio/index` 与 `/api/v1/audio/:id`；音频字节下载完成后交给播放器，iOS 播放启用 `playsInSilentMode`，播放期间显示加载状态，失败显示可关闭的提示。
 3. 管理员在 `/admin/audio` 选择「重新生成」或上传文件，刷新状态。
 
 ## 验证入口
@@ -25,6 +25,9 @@
 - `node scripts/smoke-runtime.mjs` — 断言「移动端音频索引指向可播放的真实音频字节」：mobile-api 同样校验索引与字节。
 - `node scripts/smoke-runtime.mjs` — 断言「管理员登录与后台总览」要求 `overview.audio.ready > 0`。
 - `node scripts/check-db.mjs` — 只读校验 `audio_assets` 行字段合法。
+- `npm test -w @viet/mobile` — 覆盖鉴权音频字节下载、非 200 拒绝与 base64 转换。
+- `node scripts/smoke-mobile-web.mjs` — 检查播放按钮的加载/失败反馈及音频字节；无头 Chrome 不证明真机出声。
+- 真机验收：iPhone 关闭静音开关后点击词条发音，按钮先显示加载、再播放；断网时显示失败提示。Expo 原生播放与硬件静音开关不能由 Web 自动化替代。
 
 ## 坑
 

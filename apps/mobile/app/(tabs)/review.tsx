@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { PressScale } from '@/components/PressScale';
 import type { ReviewGrade, ReviewKind } from '@viet/mobile-contracts';
 import { orderReviewItems } from '@viet/mobile-contracts/leitner';
 import { AudioButton } from '@/components/AudioButton';
@@ -151,21 +152,21 @@ export default function ReviewPage() {
       </View>
 
       {flipped ? (
-        <Pressable style={styles.card} onPress={() => setFlipped(false)}>
+        <PressScale style={styles.card} onPress={() => setFlipped(false)}>
           <Text style={styles.kindTag}>释义</Text>
           <Text style={styles.flipVi}>{currentItem.vi}</Text>
           <View style={styles.zhBox}><Text style={styles.flipZh}>{currentItem.zh}</Text></View>
           <Text style={styles.flipNote}>{note}</Text>
           <View style={styles.audioRow}><AudioButton compact text={currentItem.vi} /><Text style={styles.audioHint}>播放标准发音</Text></View>
-        </Pressable>
+        </PressScale>
       ) : (
-        <Pressable style={styles.card} onPress={() => setFlipped(true)}>
+        <PressScale style={styles.card} onPress={() => setFlipped(true)} accessibilityRole="button" accessibilityLabel="回想中文意思，点卡片翻面">
           <View style={styles.dots} />
           <Text style={styles.kindTag}>{mode === 'vocab' ? '词汇' : '句子'}</Text>
           <Text style={styles.frontVi}>{currentItem.vi}</Text>
           <View style={styles.audioRow}><AudioButton compact text={currentItem.vi} /><Text style={styles.audioHint}>播放标准发音</Text></View>
           <Text style={styles.flipHint}>回想中文意思，点卡片翻面</Text>
-        </Pressable>
+        </PressScale>
       )}
 
       <Text style={styles.answerLabel}>记得住吗？</Text>

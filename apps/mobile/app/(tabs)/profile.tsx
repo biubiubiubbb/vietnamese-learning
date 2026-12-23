@@ -1,8 +1,9 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { ConfirmDialog, useConfirmDialog } from '@/components/ConfirmDialog';
 import { PaperScreen } from '@/components/PaperScreen';
+import { PressScale } from '@/components/PressScale';
 import { ProgressMeter } from '@/components/ProgressMeter';
 import { ErrorView, LoadingView } from '@/components/StateViews';
 import { useLearning } from '@/features/learning';
@@ -101,7 +102,7 @@ export default function ProfilePage() {
           <Text style={styles.name}>{account?.displayName ?? '同学'}</Text>
           <Text style={styles.level}>@{account?.username ?? 'learner'} · 已完成 {completedCount} 课</Text>
         </View>
-        <Pressable onPress={confirmLogout} style={styles.editBtn}><Text style={styles.editText}>退出</Text></Pressable>
+        <PressScale onPress={confirmLogout} style={styles.editBtn} accessibilityRole="button" accessibilityLabel="退出"><Text style={styles.editText}>退出</Text></PressScale>
       </View>
 
       <View style={styles.statRow}>
@@ -136,10 +137,10 @@ export default function ProfilePage() {
       ))}
 
       <Text style={styles.section}>数据</Text>
-      <Pressable onPress={confirmReset} style={styles.danger}>
+      <PressScale onPress={confirmReset} style={styles.danger} accessibilityRole="button" accessibilityLabel="重置全部学习进度">
         <Ionicons name="refresh" size={17} color={colors.red} />
         <Text style={styles.dangerText}>重置全部学习进度</Text>
-      </Pressable>
+      </PressScale>
       <ConfirmDialog dialog={dialog.dialog} onClose={dialog.close} />
     </PaperScreen>
   );

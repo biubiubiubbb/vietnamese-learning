@@ -3,6 +3,7 @@ import { Link } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { AudioButton } from '@/components/AudioButton';
 import { PaperScreen } from '@/components/PaperScreen';
+import { PressScale } from '@/components/PressScale';
 import { ProgressMeter } from '@/components/ProgressMeter';
 import { ErrorView, LoadingView } from '@/components/StateViews';
 import { useLearning } from '@/features/learning';
@@ -60,7 +61,7 @@ export default function HomePage() {
           href={{ pathname: '/lesson/[lessonId]', params: { lessonId: current.lesson.id } }}
           asChild
         >
-          <Pressable style={({ pressed }) => [styles.hero, pressed && styles.pressed]}>
+          <PressScale style={styles.hero}>
             <Text style={styles.heroChip}>继续学习</Text>
             <Text style={styles.heroTitle}>{current.unit.title}</Text>
             <Text style={styles.heroSubtitle}>第 {current.lesson.order} 课 · {current.lesson.title}</Text>
@@ -81,7 +82,7 @@ export default function HomePage() {
               </Text>
               <View style={styles.continueBtn}><Text style={styles.continueText}>继续 →</Text></View>
             </View>
-          </Pressable>
+          </PressScale>
         </Link>
       ) : (
         <View style={styles.hero}>

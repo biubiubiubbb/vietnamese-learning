@@ -1,22 +1,19 @@
 import type { ComponentProps } from 'react';
 import { Pressable, StyleSheet, Text, type StyleProp, type ViewStyle } from 'react-native';
+import { PressScale } from './PressScale';
 import { colors, fonts } from '@/theme';
 
 type Props = Omit<ComponentProps<typeof Pressable>, 'style'> & {
   label: string;
   tone?: 'orange' | 'teal' | 'paper';
-  /** 只接受普通样式，避免与内部按压态样式数组合并时类型冲突。 */
   style?: StyleProp<ViewStyle>;
 };
 
 export function PrimaryButton({ label, tone = 'orange', style, ...props }: Props) {
   return (
-    <Pressable
-      style={({ pressed }) => [styles.button, styles[tone], pressed && styles.pressed, style]}
-      {...props}
-    >
+    <PressScale style={[styles.button, styles[tone], style]} accessibilityRole="button" {...props}>
       <Text style={[styles.label, tone === 'paper' && styles.paperLabel]}>{label}</Text>
-    </Pressable>
+    </PressScale>
   );
 }
 

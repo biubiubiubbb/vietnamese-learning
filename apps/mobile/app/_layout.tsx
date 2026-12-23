@@ -34,7 +34,7 @@ export default function RootLayout() {
         <LearningProvider>
           <AudioProvider>
             <StatusBar style="dark" />
-            <Stack screenOptions={{ headerShown: false, animation: 'slide_from_right' }} />
+            <Stack screenOptions={{ headerShown: false, animation: 'slide_from_right', animationDuration: 260, gestureEnabled: true, fullScreenGestureEnabled: true }} />
           </AudioProvider>
         </LearningProvider>
       </SessionProvider>
