@@ -519,3 +519,9 @@ harness 报红能力验证（均为临时改动，已还原）：
 - 结构规则第 19 条 `session-isolation-enforced`：静态检查 verify.sh 已调用 session-guard、四个 session 脚本齐备、CI workflow 显式设了豁免变量、AGENTS.md 有「会话隔离」小节。为此把 `no-git-history-in-tests` 的 skip 集合加上四个 session 脚本（它们读 `git log`/`git merge-base` 是 worktree 管理的功能，不是测试依赖历史对象）。
 - 文档：AGENTS.md 增补「会话隔离（硬规则）」小节；本节记录背景、方案、取舍、验证。
 - 验证：见 decisions.tsv 第十三轮行与本任务报告——session-start 的 dry-run / 真实创建 / 重复创建报错、session-list、session-clean 的 dry-run 都真跑；Node 24 与 Node 26 各跑一次 `bash scripts/verify.sh` 全绿；真实创建的测试 worktree 用完清理，不留垃圾。
+
+## 23. 第十四轮：Chrome 已输出 DOM 时的 web smoke 环境抖动
+
+- 对照：rebase 后的 `045552f` 与纯 `origin/main`（`1433603`）各连续跑 3 次 `node scripts/smoke-web.mjs`，均在 load average 28–31 下通过；原失败是已拿到完整 admin DOM，却因 Chrome 退出码 2 与 `Teardown watchdog expired; recording dump and terminating.` 被抛错。判定为环境抖动，不是 rebase 引入的页面回归。
+- 修复：`scripts/smoke-web.mjs` 的 `dumpDom` 对每次调用最多尝试 3 次。即使 Chrome 非零退出，只要 stdout 是完整 DOM（`<html>` 至末尾 `</html>`，无 Chrome `ERR_*` 错误页标记）就继续交给原有页面断言；DOM 为空、截断或错误页仍失败并重试，3 次后抛错。每次重试使用独立 Chrome profile，避免前次进程影响下次运行。
+- 检出能力不降低：web 首页仍必须出现品牌、访客入口、复习入口、声调入口和来自真实 API 的单元/课次标题；admin 登录页仍必须出现品牌标题。`scripts/smoke-web.test.mjs` 覆盖「非零退出但完整 DOM 成功」「截断/空白/错误页失败」「有限重试后成功」「正常退出但截断仍失败」。
